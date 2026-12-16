@@ -2,16 +2,9 @@
 
 - Cobblestone Floor 08 (`cobblestone_floor_08`) by Rob Tuytel: https://polyhaven.com/a/cobblestone_floor_08
 - Brown Mud (`brown_mud`) by Rob Tuytel: https://polyhaven.com/a/brown_mud
-- Plastered Wall 03 (`plastered_wall_03`) by Rob Tuytel: https://polyhaven.com/a/plastered_wall_03
 - Old Stone Wall (`old_stone_wall`) by Charlotte Baglioni: https://polyhaven.com/a/old_stone_wall
-- Clay Roof Tiles (`clay_roof_tiles`) by Amal Kumar: https://polyhaven.com/a/clay_roof_tiles
 - Weathered Brown Planks (`weathered_brown_planks`) by Dimitrios Savva, Rico Cilliers: https://polyhaven.com/a/weathered_brown_planks
 - Sparse Grass (`sparse_grass`) by Amal Kumar: https://polyhaven.com/a/sparse_grass
-- Plaster Stone Wall 01 (`plaster_stone_wall_01`) by Charlotte Baglioni: https://polyhaven.com/a/plaster_stone_wall_01
-- Worn Mossy Plasterwall (`worn_mossy_plasterwall`) by Amal Kumar: https://polyhaven.com/a/worn_mossy_plasterwall
-- Rough Plaster Broken (`rough_plaster_broken`) by Rob Tuytel: https://polyhaven.com/a/rough_plaster_broken
-- Red Slate Roof Tiles 01 (`red_slate_roof_tiles_01`) by Rob Tuytel: https://polyhaven.com/a/red_slate_roof_tiles_01
-- Wood Shutter (`wood_shutter`) by Dimitrios Savva: https://polyhaven.com/a/wood_shutter
 - Burned Ground 01 (`burned_ground_01`) by Rob Tuytel: https://polyhaven.com/a/burned_ground_01
 - Hessian 230 (`hessian_230`) by colormass, Rico Cilliers: https://polyhaven.com/a/hessian_230
 - Bolt Action Rifle 7.62 (`bolt_action_rifle_7_62`) by Mateusz Sadek: https://polyhaven.com/a/bolt_action_rifle_7_62
@@ -27,7 +20,6 @@
 - Rock Moss Set 01 (`rock_moss_set_01`) by Kless Gyzen: https://polyhaven.com/a/rock_moss_set_01
 - Street Lamp 01 (`street_lamp_01`) by Josh Dean: https://polyhaven.com/a/street_lamp_01
 - Wine Barrel 01 (`wine_barrel_01`) by James Ray Cock: https://polyhaven.com/a/wine_barrel_01
-- Wooden Ladder (`wooden_ladder`) by Miroslav Turura: https://polyhaven.com/a/wooden_ladder
 - Old Tyre (`old_tyre`) by MP: https://polyhaven.com/a/old_tyre
 - Rusted Wheel Rim 01 (`rusted_wheel_rim_01`) by John Hutcheson: https://polyhaven.com/a/rusted_wheel_rim_01
 - Covered Car (`covered_car`) by MP: https://polyhaven.com/a/covered_car

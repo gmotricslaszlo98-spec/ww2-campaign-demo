@@ -18,16 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "polyhaven"
 TEXTURES = [
     "cobblestone_floor_08",   # village street
     "brown_mud",              # fields / roadside
-    "plastered_wall_03",      # house walls
     "old_stone_wall",         # garden walls
-    "clay_roof_tiles",        # roofs
     "weathered_brown_planks", # doors, barricades
     "sparse_grass",           # meadows around the village
-    "plaster_stone_wall_01",  # house walls (variant)
-    "worn_mossy_plasterwall", # house walls (variant)
-    "rough_plaster_broken",   # damaged house walls
-    "red_slate_roof_tiles_01",# roofs (variant)
-    "wood_shutter",           # window shutters
     "burned_ground_01",       # shell craters, burnt floors
     "hessian_230",            # sandbag cloth
 ]
@@ -43,7 +36,7 @@ MODELS = [
     # will come from Sketchfab game-ready models instead.)
     "dead_tree_trunk",
     "shrub_02", "shrub_04", "grass_medium_01", "rock_moss_set_01",
-    "street_lamp_01", "wine_barrel_01", "wooden_ladder", "old_tyre",
+    "street_lamp_01", "wine_barrel_01", "old_tyre",
     "rusted_wheel_rim_01", "covered_car", "wooden_picnic_table", "hand_truck",
     # military props
     "cement_bag", "metal_jerrycan_green", "old_gas_mask", "stick_grenade",

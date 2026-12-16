@@ -17,3 +17,8 @@ Licensed CC-BY 4.0 unless marked CC0.
 - "Old wooden cart" by GreenG (https://sketchfab.com/GreenG), CC-BY 4.0: https://sketchfab.com/3d-models/old-wooden-cart-c06d6248b9d64173b376926ee212fd6f
 - "opel blitz damaged" by Ford mondeo (https://sketchfab.com/tnikita), CC-BY 4.0: https://sketchfab.com/3d-models/opel-blitz-damaged-423c04e5d94b465eb3ce73c99d4c01d6
 - "City Ruins Environment" by falk lochmann (https://sketchfab.com/falk), CC-BY 4.0: https://sketchfab.com/3d-models/city-ruins-environment-0d32be87779243749417ec783fb3ef60
+- "Residences of Rothenburg ob der Tauber" by Shotkey (https://sketchfab.com/shotkey), CC-BY 4.0: https://sketchfab.com/3d-models/residences-of-rothenburg-ob-der-tauber-af81933914b14dcbbb39bd8a0bbafaaf
+- "Medieval house | Generic Textures | Game ready" by by__Rx (https://sketchfab.com/by__Rx), CC-BY 4.0: https://sketchfab.com/3d-models/medieval-house-generic-textures-game-ready-3eb9e3b600264e2f99100fc43619497e
+- "Old European House | Game-Ready" by valk1r1n (https://sketchfab.com/valk1r1n), CC-BY 4.0: https://sketchfab.com/3d-models/old-european-house-game-ready-ec96a821b1f142869b39b327698b68a5
+- "Day 206: Medieval stone house - 1scanaday" by Emm (https://sketchfab.com/edemaistre), CC-BY 4.0: https://sketchfab.com/3d-models/day-206-medieval-stone-house-1scanaday-48233398589f4f4392b87d853ab4464e
+- "Linden tree" by Georgeous (https://sketchfab.com/intice184), CC-BY 4.0: https://sketchfab.com/3d-models/linden-tree-c0c3aa73cc9945d2a36c01a0d8d6d4bb

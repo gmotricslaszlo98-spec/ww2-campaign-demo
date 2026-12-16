@@ -202,102 +202,75 @@ func scatter(id: String, xforms: Array[Transform3D], fade_at := 70.0, variants :
 func _build_ground() -> void:
 	add_block(Vector3(220, 1, 220), Vector3(0, -0.5, 0), "sparse_grass", 0, 3.0)
 	# Cobbled street through the village, muddy lanes out into the fields.
-	add_block(Vector3(8, 1, 70), Vector3(0, -0.49, 0), "cobblestone_floor_08", 0, 1.5)
+	add_block(Vector3(11, 1, 74), Vector3(0, -0.49, 0), "cobblestone_floor_08", 0, 1.5)
 	add_block(Vector3(6, 1, 40), Vector3(0, -0.495, -54), "brown_mud", 0, 2.0)
 	add_block(Vector3(6, 1, 40), Vector3(0, -0.495, 54), "brown_mud", 0, 2.0)
-	add_block(Vector3(40, 1, 5), Vector3(-24, -0.495, 10), "brown_mud", 0, 2.0)
+	add_block(Vector3(40, 1, 5), Vector3(24, -0.495, 13), "brown_mud", 0, 2.0)
 	# Shell craters: scorched decals on the ground.
-	for c in [Vector3(-2, 0, -6), Vector3(14, 0, -30), Vector3(-22, 0, -12), Vector3(6, 0, 30), Vector3(-30, 0, 30)]:
+	for c in [Vector3(-2, 0, -6), Vector3(14, 0, -30), Vector3(24, 0, -26), Vector3(6, 0, 30), Vector3(-30, 0, 44)]:
 		var d := Decal.new()
 		d.size = Vector3(4.5, 2, 4.5)
 		d.position = c
 		d.rotation.y = rng.randf() * TAU
-		d.texture_albedo = load(TEX % ["burned_ground_01", "burned_ground_01", "diff"])
-		d.texture_normal = load(TEX % ["burned_ground_01", "burned_ground_01", "nor_gl"])
+		d.texture_albedo = _crater_texture()
 		d.upper_fade = 0.2
 		d.lower_fade = 0.2
 		add_child(d)
 
 
+## Scorched-earth texture with a soft round edge, so craters aren't squares.
+func _crater_texture() -> Texture2D:
+	if _materials.has("crater_tex"):
+		return _materials["crater_tex"]
+	var src: Texture2D = load(TEX % ["burned_ground_01", "burned_ground_01", "diff"])
+	var img := src.get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(256, 256)
+	for y in 256:
+		for x in 256:
+			var r := Vector2(x - 127.5, y - 127.5).length() / 128.0
+			var c := img.get_pixel(x, y).darkened(0.25)
+			c.a = clampf((1.0 - r) * 2.5, 0.0, 1.0) * (0.85 + 0.15 * sin(atan2(y - 127.5, x - 127.5) * 7.0))
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	_materials["crater_tex"] = tex
+	return tex
+
+
 # --- buildings ---------------------------------------------------------------
 
-const WALL_TEX := ["plastered_wall_03", "plaster_stone_wall_01", "worn_mossy_plasterwall"]
-const ROOF_TEX := ["clay_roof_tiles", "red_slate_roof_tiles_01"]
-
-
 func _build_houses() -> void:
-	var spots := [
-		Vector3(-10, 0, -20), Vector3(-11, 0, 22),
-		Vector3(10, 0, -18), Vector3(11, 0, 4), Vector3(10, 0, 24),
-		Vector3(-24, 0, 26),
-	]
-	for i in spots.size():
-		var p: Vector3 = spots[i]
-		var w := 8.0 + (i % 3)
-		var d := 7.0 + (i % 2) * 2
-		var h := 5.5 + (i % 2) * 2.5
-		_house(p, Vector3(w, h, d), WALL_TEX[i % WALL_TEX.size()], ROOF_TEX[i % ROOF_TEX.size()])
+	# West side: a row of five old-town houses (Sketchfab photo-textured
+	# model), facades facing the street. East side: single houses and a
+	# ruined cottage, with gaps for gardens.
+	_building("sf:rothenburg_houses", Vector3(-16.5, 0, 0), 0.0)
+	_building("sf:medieval_house", Vector3(11.5, 0, -20), -PI / 2.0, 11.0)
+	_building("sf:old_euro_house", Vector3(11.5, 0, 22), -PI / 2.0, 9.0)
+	_building("sf:medieval_house", Vector3(12.5, 0, 36), PI, 10.0)
+	_building("sf:stone_cottage_ruin", Vector3(10.5, 0, 6), PI / 2.0, 0.0, 9.0)
 
 
-func _house(pos: Vector3, size: Vector3, wall_tex: String, roof_tex: String) -> void:
-	_footprints.append(Rect2(pos.x - size.x / 2.0 - 1.0, pos.z - size.z / 2.0 - 1.0, size.x + 2.0, size.z + 2.0))
-	add_block(size, pos + Vector3(0, size.y / 2.0, 0), wall_tex, 0, 0.6)
-	var pitch := deg_to_rad(35)
-	var half := size.x / 2.0
-	var rise := half * tan(pitch)
-	# Gable: a triangular prism filling the space under the roof.
-	var prism := PrismMesh.new()
-	prism.size = Vector3(size.x, rise, size.z)
-	add_mesh(prism, pos + Vector3(0, size.y + rise / 2.0, 0), material(wall_tex, 0.6))
-	# Two roof slabs that overhang the walls and meet at the ridge.
-	var overhang := 0.5
-	var slab_len := (half + overhang) / cos(pitch)
-	var slab := Vector3(slab_len, 0.2, size.z + 0.8)
-	for side in [-1, 1]:
-		var run := (half + overhang) / 2.0
-		var mid_x: float = side * run
-		var mid_y: float = size.y + rise - run * tan(pitch) + 0.12
-		var roof := add_block(slab, pos + Vector3(mid_x, mid_y, 0), roof_tex)
-		roof.rotation.z = -side * pitch
-	# Chimney.
-	add_block(Vector3(0.7, 2.2, 0.7), pos + Vector3(half * 0.4, size.y + rise * 0.8, size.z * 0.3), "old_stone_wall")
-	# Door and windows on the street side, windows on the far side too.
-	var street := -signf(pos.x)
-	var face := street * (size.x / 2.0)
-	add_block(Vector3(0.12, 2.2, 1.2), pos + Vector3(face + street * 0.02, 1.1, 0), "weathered_brown_planks")
-	var floors := 1 if size.y < 6.5 else 2
-	for f in floors:
-		var y := 1.6 + f * 3.0
-		for zoff in [-size.z * 0.3, size.z * 0.3]:
-			_window(pos + Vector3(face, y, zoff), street)
-			_window(pos + Vector3(-face, y, zoff), -street)
-		if f > 0:
-			_window(pos + Vector3(face, y, 0), street)
-
-
-func _window(center: Vector3, facing: float) -> void:
-	# Dark glass pane, stone sill and lintel, and two half-open wooden shutters.
-	var out := Vector3(facing, 0, 0)
-	add_mesh(_box(Vector3(0.06, 1.2, 0.9)), center + out * 0.02, flat_material(Color(0.05, 0.06, 0.07), 0.25))
-	add_mesh(_box(Vector3(0.2, 0.1, 1.1)), center + out * 0.08 + Vector3(0, -0.65, 0), material("old_stone_wall"))
-	add_mesh(_box(Vector3(0.14, 0.12, 1.1)), center + out * 0.06 + Vector3(0, 0.66, 0), material("old_stone_wall"))
-	for side in [-1, 1]:
-		var hinge := center + out * 0.06 + Vector3(0, 0, side * 0.47)
-		var pivot := Node3D.new()
-		pivot.position = hinge
-		pivot.rotation.y = side * facing * deg_to_rad(rng.randf_range(60, 110))
-		add_child(pivot)
-		add_mesh(_box(Vector3(0.04, 1.25, 0.47)), Vector3(0, 0, side * 0.235), material("wood_shutter", 0.5), Vector3.ZERO, pivot)
-
-
-func _box(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
+## Places a building centred on pos (rather than on its model origin), with a
+## box collider, and keeps plants off its footprint. Size it either by height
+## or, with fit_len, by its longest side.
+func _building(id: String, pos: Vector3, yaw: float, height := 0.0, fit_len := 0.0) -> Node3D:
+	var b: Node3D
+	if height > 0.0:
+		b = place(id, pos, yaw, 1.0, true, Vector3.ZERO, height, true)
+	else:
+		b = place(id, pos, yaw, 1.0, true, Vector3.ZERO, fit_len)
+	if b == null:
+		return null
+	var world := b.transform * _local_aabb(b)
+	b.position += Vector3(pos.x - world.get_center().x, 0, pos.z - world.get_center().z)
+	world = b.transform * _local_aabb(b)
+	_footprints.append(Rect2(world.position.x - 1.0, world.position.z - 1.0, world.size.x + 2.0, world.size.z + 2.0))
 	return b
 
 
 func _build_ruins() -> void:
-	_ruin(Vector3(-10, 0, 0), Vector3(9, 6, 8))
 	_ruin(Vector3(24, 0, -8), Vector3(8, 5, 7))
 
 
@@ -326,7 +299,7 @@ func _ruin(pos: Vector3, size: Vector3) -> void:
 			if wi == gap_wall and absf(along) < 1.6:
 				continue  # blown-out breach
 			var bsize := Vector3(step if dir.x > 0 else t, h, t if dir.x > 0 else step)
-			var wb := add_block(bsize, pos + origin + dir * along + Vector3(0, h / 2.0, 0), "rough_plaster_broken", 0, 0.6)
+			var wb := add_block(bsize, pos + origin + dir * along + Vector3(0, h / 2.0, 0), "old_stone_wall", 0, 0.6)
 			(wb.get_child(0) as MeshInstance3D).material_override = _ruin_material()
 	add_block(Vector3(size.x - 0.2, 0.05, size.z - 0.2), pos + Vector3(0, 0.02, 0), "burned_ground_01", 0, 1.0, false)
 	# Rubble heaps (Sketchfab "City Ruins") inside and spilling out of the breach.
@@ -344,8 +317,8 @@ func _ruin(pos: Vector3, size: Vector3) -> void:
 func _ruin_material() -> StandardMaterial3D:
 	var key := "ruin"
 	if not _materials.has(key):
-		var m := material("rough_plaster_broken", 0.6).duplicate() as StandardMaterial3D
-		m.albedo_color = Color(0.72, 0.7, 0.68)  # soot-darkened
+		var m := material("old_stone_wall", 0.8).duplicate() as StandardMaterial3D
+		m.albedo_color = Color(0.8, 0.78, 0.76)  # soot-darkened field stone
 		_materials[key] = m
 	return _materials[key]
 
@@ -354,9 +327,7 @@ func _build_walls() -> void:
 	# Low garden walls to practise moving between cover.
 	add_block(Vector3(6, 1.1, 0.5), Vector3(-6, 0.55, -32), "old_stone_wall")
 	add_block(Vector3(6, 1.1, 0.5), Vector3(6, 0.55, -36), "old_stone_wall")
-	add_block(Vector3(0.5, 1.1, 8), Vector3(-17, 0.55, 12), "old_stone_wall")
 	add_block(Vector3(0.5, 1.1, 8), Vector3(17, 0.55, -6), "old_stone_wall")
-	add_block(Vector3(0.5, 1.3, 14), Vector3(-30, 0.65, 0), "old_stone_wall")
 	add_block(Vector3(12, 1.3, 0.5), Vector3(22, 0.65, 14), "old_stone_wall")
 
 
@@ -494,10 +465,9 @@ func _scatter_props() -> void:
 	place("wooden_crate_01", Vector3(2.8, 0, 14), 0.6)
 	place("wooden_crate_01", Vector3(3.4, 0, 15.2), 1.4)
 	place("hand_truck", Vector3(4.5, 0, 16), 2.0)
-	place("covered_car", Vector3(-22, 0, 16), 1.4)
-	place("old_tyre", Vector3(-19, 0, 18.5), 0.0, 1.0, true, Vector3(PI / 2, 0, 0))
+	place("covered_car", Vector3(20, 0, 19), 1.4)
+	place("old_tyre", Vector3(17.5, 0, 17), 0.0, 1.0, true, Vector3(PI / 2, 0, 0))
 	place("rusted_wheel_rim_01", Vector3(-3.6, 0, -5.5), 0.0, 1.0, false, Vector3(PI / 2 - 0.2, 0, 0))
-	place("wooden_ladder", Vector3(5.6, 0, -16), 0.0, 3.0, false, Vector3(1.2, 0, 0))
 	for z in [-28, -8, 12, 32]:
 		place("street_lamp_01", Vector3(-4.4, 0, z), PI / 2)
 	for z in [-18, 2, 22]:
@@ -505,7 +475,7 @@ func _scatter_props() -> void:
 	place("rock_moss_set_01", Vector3(-34, 0, -20), 0.5, 1.0)
 	place("rock_moss_set_01", Vector3(30, 0, 34), 2.0, 1.2)
 	place("dead_tree_trunk", Vector3(18, 0, -24), 1.1, 1.6, false)
-	place("dead_tree_trunk", Vector3(-20, 0, -30), 2.5, 1.3, false)
+	place("dead_tree_trunk", Vector3(-30, 0, -44), 2.5, 1.3, false)
 	place("sf:opel_blitz_damaged", Vector3(-16, 0, -47), 0.5, 1.0, true, Vector3.ZERO, 6.2)
 	place("sf:old_cart", Vector3(6.6, 0, -9), 1.3, 1.0, true, Vector3.ZERO, 3.2)
 	for h in [[Vector3(30, 0, -30), 0.3], [Vector3(35, 0, -22), 1.9], [Vector3(-38, 0, 36), 0.9], [Vector3(-42, 0, -8), 2.6]]:
@@ -516,15 +486,20 @@ func _scatter_props() -> void:
 func _plant_trees() -> void:
 	# Field-edge and garden trees (Sketchfab "Realistic Tree"), trunk-only collision.
 	var spots := [
-		Vector3(-19, 0, -16), Vector3(-26, 0, -26), Vector3(-34, 0, 8), Vector3(-20, 0, 34),
+		Vector3(-32, 0, -16), Vector3(-30, 0, -30), Vector3(-34, 0, 8), Vector3(-31, 0, 30),
+		Vector3(20, 0, -10), Vector3(19, 0, 28), Vector3(30, 0, 8), Vector3(-36, 0, -6),
 		Vector3(19, 0, 12), Vector3(27, 0, 28), Vector3(21, 0, -32), Vector3(36, 0, -4),
 		Vector3(-46, 0, -34), Vector3(-50, 0, 18), Vector3(48, 0, 22), Vector3(44, 0, -40),
 		Vector3(-14, 0, 48), Vector3(16, 0, 50), Vector3(-8, 0, -60), Vector3(12, 0, -58),
 	]
-	for p in spots:
+	for i in spots.size():
+		var p: Vector3 = spots[i]
 		if _in_footprint(p):
 			continue
-		place("sf:realistic_tree", p, rng.randf() * TAU, 1.0, false, Vector3.ZERO, rng.randf_range(8.0, 12.0), true)
+		if i % 2:
+			place("sf:realistic_tree", p, rng.randf() * TAU, 1.0, false, Vector3.ZERO, rng.randf_range(8.0, 12.0), true)
+		else:
+			place("sf:linden_tree", p, rng.randf() * TAU, 1.0, false, Vector3.ZERO, rng.randf_range(11.0, 15.0), true)
 		var body := StaticBody3D.new()
 		var col := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()
@@ -544,7 +519,7 @@ func _scatter_vegetation() -> void:
 	var big: Array[Transform3D] = []
 	while grass.size() < 1400:
 		var p := Vector3(rng.randf_range(-32, 32), 0, rng.randf_range(-48, 48))
-		if absf(p.x) < 5.0 or _in_footprint(p):
+		if absf(p.x) < 6.0 or _in_footprint(p):
 			continue  # keep the road and buildings clear
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.8))
 		grass.append(Transform3D(basis, p))
