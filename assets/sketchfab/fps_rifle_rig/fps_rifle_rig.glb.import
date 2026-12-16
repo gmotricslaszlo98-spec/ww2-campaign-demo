@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cuxqtpjhjgoml"
-path="res://.godot/imported/fp_arms.glb-659fd3831a0f3fbdd7c632e994270f6b.scn"
+uid="uid://cik3aaalcdxdf"
+path="res://.godot/imported/fps_rifle_rig.glb-4ba57d82a72f20a017e734e22b91e943.scn"
 
 [deps]
 
-source_file="res://assets/sketchfab/fp_arms/fp_arms.glb"
-dest_files=["res://.godot/imported/fp_arms.glb-659fd3831a0f3fbdd7c632e994270f6b.scn"]
+source_file="res://assets/sketchfab/fps_rifle_rig/fps_rifle_rig.glb"
+dest_files=["res://.godot/imported/fps_rifle_rig.glb-4ba57d82a72f20a017e734e22b91e943.scn"]
 
 [params]
 

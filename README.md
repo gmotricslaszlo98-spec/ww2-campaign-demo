@@ -10,7 +10,7 @@ This repository is the demo: one playable mission, to be extended later.
 4. **Polish and package** – menu, sound, effects, settings, downloadable Windows build.
 
 ## Controls (current)
-WASD move · Mouse look · Shift sprint · Ctrl/C crouch · Space jump · 1-4 or mouse wheel switch weapon · F1 credits · Esc frees the mouse (click to recapture)
+WASD move · Mouse look · Shift sprint · Ctrl/C crouch · Space jump · 1-4 or mouse wheel switch weapon · R reload animation · F1 credits · Esc frees the mouse (click to recapture)
 
 ## Working on it
 - Open the folder in Godot 4.8 (`project.godot`).

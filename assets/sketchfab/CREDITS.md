@@ -22,4 +22,4 @@ Licensed CC-BY 4.0 unless marked CC0.
 - "Old European House | Game-Ready" by valk1r1n (https://sketchfab.com/valk1r1n), CC-BY 4.0: https://sketchfab.com/3d-models/old-european-house-game-ready-ec96a821b1f142869b39b327698b68a5
 - "Day 206: Medieval stone house - 1scanaday" by Emm (https://sketchfab.com/edemaistre), CC-BY 4.0: https://sketchfab.com/3d-models/day-206-medieval-stone-house-1scanaday-48233398589f4f4392b87d853ab4464e
 - "Linden tree" by Georgeous (https://sketchfab.com/intice184), CC-BY 4.0: https://sketchfab.com/3d-models/linden-tree-c0c3aa73cc9945d2a36c01a0d8d6d4bb
-- "FP arms" by DJMaesen (https://sketchfab.com/bumstrum), CC-BY 4.0: https://sketchfab.com/3d-models/fp-arms-06ee1407117d4e5ab343becb4ee44bb6
+- "FPS animations sniper rifle" by Cransh (https://sketchfab.com/ccransh), CC-BY 4.0: https://sketchfab.com/3d-models/fps-animations-sniper-rifle-c15ae8393d824f5b929e3f69691cdd31

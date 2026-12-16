@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dr0nsvf5pagf"
-path="res://.godot/imported/fp_arms_2.png-54016d5107ff4db2706f8f1da5e677ca.ctex"
+uid="uid://bsdio5xa8wll2"
+path="res://.godot/imported/fps_rifle_rig_8.png-acb11e97c99a05a1d18efa57a49bd038.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a3e9007be8c6a8fe5a9b53f02482146e"
+"md5": "55a692988c7330804c2c895f44544aa0"
 }
 
 [deps]
 
-source_file="res://assets/sketchfab/fp_arms/fp_arms_2.png"
-dest_files=["res://.godot/imported/fp_arms_2.png-54016d5107ff4db2706f8f1da5e677ca.ctex"]
+source_file="res://assets/sketchfab/fps_rifle_rig/fps_rifle_rig_8.png"
+dest_files=["res://.godot/imported/fps_rifle_rig_8.png-acb11e97c99a05a1d18efa57a49bd038.ctex"]
 
 [params]
 

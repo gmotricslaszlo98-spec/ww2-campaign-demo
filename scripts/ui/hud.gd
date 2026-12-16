@@ -15,7 +15,7 @@ func _ready() -> void:
 	var hint := _label(Vector2(24, -34), 14)
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
-	hint.text = "1-4 / wheel: switch weapon    F1: credits    Esc: free mouse"
+	hint.text = "1-4 / wheel: switch weapon    R: reload    F1: credits    Esc: free mouse"
 	hint.modulate = Color(1, 1, 1, 0.7)
 
 	_credits = PanelContainer.new()
