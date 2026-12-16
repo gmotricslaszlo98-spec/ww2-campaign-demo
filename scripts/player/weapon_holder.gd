@@ -27,6 +27,7 @@ func _ready() -> void:
 		var inst := scene.instantiate() as Node3D
 		pivot.add_child(inst)
 		_fit(inst, w[2], w[3], w[4])
+		_add_grips(pivot, w[2])
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.visible = false
@@ -44,6 +45,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			select((current + 1) % WEAPONS.size())
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			select((current - 1 + WEAPONS.size()) % WEAPONS.size())
+
+
+## Where the player's hands go on this weapon (used by the body's arm IK).
+func current_grips() -> Node3D:
+	return _models[current] if current >= 0 else null
+
+
+func _add_grips(pivot: Node3D, length: float) -> void:
+	# The model is centred at z = -length/4. Targets are wrist positions, so they
+	# sit a hand's length behind the grips: pistol grip behind the centre, the
+	# supporting hand just ahead of the magazine.
+	var right := Marker3D.new()
+	right.name = "RightHand"
+	right.position = Vector3(0.02, 0.0, -length * 0.25 + length * 0.18)
+	pivot.add_child(right)
+	var left := Marker3D.new()
+	left.name = "LeftHand"
+	left.position = Vector3(-0.03, 0.0, -length * 0.25 - length * 0.02)
+	pivot.add_child(left)
 
 
 func select(i: int) -> void:
