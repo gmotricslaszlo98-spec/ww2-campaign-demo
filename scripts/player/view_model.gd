@@ -15,11 +15,25 @@ const RIGS := {
 		"weapon_bone": "Body_057",
 		"hide": ["Object_89", "Object_90"],  # the rig's own rifle and sling
 		# Where the eye sits in rig space (the rig looks down +Z).
-		"eye": Vector3(0.05, 0.235, -0.05),
+		"eye": Vector3(0.08, 0.19, 0.06),
+		# Turns the whole rig (pitch, yaw in degrees) so the barrel comes in
+		# from the bottom right and points toward the screen centre.
+		"view_turn": Vector2(-1.0, 10.0),
+		# The animator's left hand grips from above; turn it this far around
+		# the barrel so it cradles the handguard from below.
+		"support_roll": -55.0,
 		# The rig gun's barrel and top directions in the weapon bone's space,
 		# measured from its mesh.
 		"forward": Vector3(-0.02, 0.78, 0.625),
 		"up": Vector3(-0.10, 0.62, -0.778),
+		# Left-arm bones that SupportGrip turns under the handguard.
+		"support": {
+			"hand": "Hand_L_015",
+			"upper": "UpArm_L_03",
+			"fore": "Forearm_L_04",
+			"wrist_end": "BoneTwist_01.L_end_061",
+			"twist": ["BoneTwist_03.L_05", "BoneTwist_02.L_06", "BoneTwist_01.L_07"],
+		},
 		"anims": {
 			"idle": "Rig|SRifle_Idle",
 			"walk": "Rig|SRifle_Walk",
@@ -41,8 +55,11 @@ var _busy := false
 func setup(rig_id: String, weapon: Node3D, offset: Vector3) -> void:
 	var rig: Dictionary = RIGS[rig_id]
 	_anims = rig["anims"]
+	var turn := Node3D.new()
+	add_child(turn)
+	turn.rotation_degrees = Vector3(rig["view_turn"].x, rig["view_turn"].y, 0.0)
 	var model := (load(rig["glb"]) as PackedScene).instantiate() as Node3D
-	add_child(model)
+	turn.add_child(model)
 	# The rig faces +Z and the camera looks down -Z.
 	model.rotation.y = PI
 	var eye: Vector3 = rig["eye"]
@@ -67,6 +84,20 @@ func setup(rig_id: String, weapon: Node3D, offset: Vector3) -> void:
 	_mount.add_child(weapon)
 	weapon.transform = Transform3D.IDENTITY
 	weapon.visible = true
+
+	var sup: Dictionary = rig["support"]
+	var grip := preload("res://scripts/player/support_grip_modifier.gd").new()
+	grip.weapon_bone = skel.find_bone(rig["weapon_bone"])
+	grip.hand = skel.find_bone(sup["hand"])
+	grip.upper = skel.find_bone(sup["upper"])
+	grip.fore = skel.find_bone(sup["fore"])
+	grip.wrist_end = skel.find_bone(sup["wrist_end"])
+	for t in sup["twist"]:
+		grip.twist.append(skel.find_bone(t))
+	grip.axis_forward = rig["forward"]
+	grip.axis_up = rig["up"]
+	grip.roll_degrees = rig["support_roll"]
+	skel.add_child(grip)
 
 	_anim = model.find_children("*", "AnimationPlayer", true, false)[0]
 	for key in ["idle", "walk"]:
