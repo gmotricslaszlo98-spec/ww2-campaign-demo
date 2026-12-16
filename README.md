@@ -10,13 +10,14 @@ This repository is the demo: one playable mission, to be extended later.
 4. **Polish and package** – menu, sound, effects, settings, downloadable Windows build.
 
 ## Controls (current)
-WASD move · Mouse look · Shift sprint · Ctrl/C crouch · Space jump · Esc frees the mouse (click to recapture)
+WASD move · Mouse look · Shift sprint · Ctrl/C crouch · Space jump · 1-4 or mouse wheel switch weapon · F1 credits · Esc frees the mouse (click to recapture)
 
 ## Working on it
 - Open the folder in Godot 4.8 (`project.godot`).
 - `python3 tools/fetch_polyhaven.py` re-downloads the CC0 Poly Haven assets.
+- `python3 tools/fetch_sketchfab.py` re-downloads the Sketchfab models listed in `tools/sketchfab_models.json` (needs a Sketchfab API token; only CC0/CC-BY accepted).
 - `godot -s res://tools/screenshot.gd -- <scene> <out.png> [frames]` saves a screenshot.
 - Windows build: `godot --headless --export-release "Windows Desktop" build/windows/WW2CampaignDemo.exe`
 
 ## Credits
-All third-party assets are CC0; see `assets/polyhaven/CREDITS.md`.
+Poly Haven assets are CC0 (`assets/polyhaven/CREDITS.md`). Sketchfab models are CC-BY 4.0 (`assets/sketchfab/CREDITS.md`); their authors are credited in-game on the F1 credits screen, which the licence requires.

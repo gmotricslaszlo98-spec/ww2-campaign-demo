@@ -1,7 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
-[ext_resource type="PackedScene" path="res://assets/polyhaven/models/bolt_action_rifle_7_62/bolt_action_rifle_7_62_1k.gltf" id="2_rifle"]
+[ext_resource type="Script" path="res://scripts/player/weapon_holder.gd" id="2_weapons"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="3_hud"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.35
@@ -23,6 +24,7 @@ near = 0.02
 
 [node name="WeaponHolder" type="Node3D" parent="Head/Camera3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, -0.22, -0.5)
+script = ExtResource("2_weapons")
 
-[node name="Rifle" parent="Head/Camera3D/WeaponHolder" instance=ExtResource("2_rifle")]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0)
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("3_hud")
