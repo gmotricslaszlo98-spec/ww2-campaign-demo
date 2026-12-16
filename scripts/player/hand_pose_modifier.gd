@@ -1,10 +1,9 @@
 extends SkeletonModifier3D
-## Runs after the arm IK and turns each hand so it holds the weapon: the IK
-## only places the wrist, so without this the hands keep their T-pose angle.
-## Directions are in the arms rig's skeleton space (+Z forward, +X = player's
-## left): `fingers` is where the fingers point, the index side faces forward.
+## Runs after the arm IK and sets each hand's orientation (the IK only places
+## the wrist). fp_arms.gd fills `hands` every frame with the basis each hand
+## bone should have, in skeleton space.
 
-var hands := {}  # bone index -> Vector3 finger direction
+var hands := {}  # bone index -> Basis
 
 
 func _process_modification() -> void:
@@ -12,8 +11,5 @@ func _process_modification() -> void:
 	if skel == null:
 		return
 	for bone in hands:
-		var y: Vector3 = (hands[bone] as Vector3).normalized()
-		var z := Vector3.BACK.slide(y).normalized() * -1.0  # index side forward
-		var x := y.cross(z).normalized()
 		var pose := skel.get_bone_global_pose(bone)
-		skel.set_bone_global_pose(bone, Transform3D(Basis(x, y, z), pose.origin))
+		skel.set_bone_global_pose(bone, Transform3D(hands[bone], pose.origin))

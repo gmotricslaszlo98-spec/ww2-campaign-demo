@@ -16,6 +16,7 @@ const WEAPONS := [
 signal weapon_changed(name: String)
 
 var current := -1
+const PALM_GAP := 0.008  # glove thickness between palm and weapon
 var _models: Array[Node3D] = []
 
 
@@ -30,7 +31,7 @@ func _ready() -> void:
 				n.free()
 		pivot.add_child(inst)
 		_fit(inst, w[2], w[3], w[4])
-		_add_grips(pivot, w[2])
+		_add_grips(pivot, inst, w[2])
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.visible = false
@@ -50,23 +51,79 @@ func _unhandled_input(event: InputEvent) -> void:
 			select((current - 1 + WEAPONS.size()) % WEAPONS.size())
 
 
-## Where the player's hands go on this weapon (used by the body's arm IK).
+## Where the player's hands go on this weapon (used by the arms rig).
 func current_grips() -> Node3D:
 	return _models[current] if current >= 0 else null
 
 
-func _add_grips(pivot: Node3D, length: float) -> void:
-	# The model is centred at z = -length/4. Targets are wrist positions, so they
-	# sit a hand's length behind the grips: pistol grip behind the centre, the
-	# supporting hand just ahead of the magazine.
-	var right := Marker3D.new()
-	right.name = "RightHand"
-	right.position = Vector3(0.04, -0.03, -length * 0.25 + length * 0.2)
-	pivot.add_child(right)
-	var left := Marker3D.new()
-	left.name = "LeftHand"
-	left.position = Vector3(0.0, -0.075, -length * 0.25 - length * 0.15)
-	pivot.add_child(left)
+## Adds "LeftPalm" and "RightPalm" markers that sit on the weapon's actual
+## surface, measured from its vertices: the support palm under the handguard,
+## the firing palm against the right side of the grip/stock wrist. Each
+## marker's +Y is the palm normal (pointing into the weapon) and its -Z is the
+## direction the fingers point before they curl.
+func _add_grips(pivot: Node3D, inst: Node3D, length: float) -> void:
+	var pts := _vertices(pivot, inst)
+	var centre_z := -length * 0.25
+	# Support hand: underside of the handguard, ahead of the receiver.
+	var lz := centre_z - length * 0.12
+	var lslice := _slice(pts, lz, 0.03)
+	var lpos := Vector3(0.0, -0.06, lz)
+	if not lslice.is_empty():
+		var ymin := INF
+		var xsum := 0.0
+		for v in lslice:
+			ymin = minf(ymin, v.y)
+			xsum += v.x
+		lpos = Vector3(xsum / lslice.size(), ymin - PALM_GAP, lz)
+	_marker(pivot, "LeftPalm", lpos, Vector3.UP, Vector3(1.0, 0.0, -0.35))
+	# Firing hand: right side of the pistol grip / stock wrist.
+	var rz := centre_z + length * 0.17
+	var rslice := _slice(pts, rz, 0.02)
+	var rpos := Vector3(0.04, -0.04, rz)
+	if not rslice.is_empty():
+		var xmax := -INF
+		var ymin := INF
+		var ymax := -INF
+		for v in rslice:
+			xmax = maxf(xmax, v.x)
+			ymin = minf(ymin, v.y)
+			ymax = maxf(ymax, v.y)
+		rpos = Vector3(xmax + PALM_GAP, lerpf(ymin, ymax, 0.4), rz)
+	# (Fingers listed pointing up: the rig's right hand is mirrored, so this
+	# wraps them over the stock wrist from the right side.)
+	_marker(pivot, "RightPalm", rpos, Vector3.LEFT, Vector3(-0.15, 1.0, -0.35))
+
+
+func _marker(pivot: Node3D, n: String, pos: Vector3, palm_normal: Vector3, fingers: Vector3) -> void:
+	var m := Marker3D.new()
+	m.name = n
+	m.transform = Transform3D(Basis.looking_at(fingers.normalized(), palm_normal), pos)
+	pivot.add_child(m)
+
+
+## All vertices of the weapon's meshes, in the pivot's space.
+func _vertices(pivot: Node3D, inst: Node3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var t := Transform3D.IDENTITY
+		var n: Node = m
+		while n != pivot:
+			t = (n as Node3D).transform * t
+			n = n.get_parent()
+		for s in m.mesh.get_surface_count():
+			for v in m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				out.append(t * v)
+	return out
+
+
+## Vertices near the weapon's centre line within a thin slice at depth z.
+func _slice(pts: PackedVector3Array, z: float, half_width: float) -> Array:
+	var out := []
+	for v in pts:
+		if absf(v.z - z) < 0.012 and absf(v.x) < half_width:
+			out.append(v)
+	return out
 
 
 func select(i: int) -> void:

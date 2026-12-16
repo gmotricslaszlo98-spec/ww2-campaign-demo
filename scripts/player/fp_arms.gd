@@ -1,18 +1,19 @@
 extends Node3D
 ## First-person arms in uniform sleeves (Sketchfab "FP arms", rigged), drawn
-## with the weapon instead of the full body's arms. Two-bone IK puts each
-## hand on the current weapon's grip markers; elbows point down and out.
+## with the weapon instead of the full body's arms. Each palm is placed flat
+## on the weapon at the palm markers measured from the weapon's surface: the
+## hand is turned to match the marker, the wrist position that puts the palm
+## there is worked out, and two-bone IK bends the arm to reach it. Fingers
+## curl around the weapon; elbows point down and out.
 
 const MODEL := "res://assets/sketchfab/fp_arms/fp_arms.glb"
 const SLEEVE_TINT := Color(0.82, 0.86, 0.66)  # olive drab
 ## Where the chest bone of the rig sits, relative to the camera.
-const CHEST_OFFSET := Vector3(0.0, -0.42, -0.08)
-const FINGER_CURL := 75.0
-## Finger directions in rig space (+X is the player's left, +Z forward).
-## Support hand: palm up under the handguard, fingers wrapping to the right.
-const LEFT_FINGERS := Vector3(-1.0, 0.35, 0.3)
-## Firing hand: around the pistol grip, fingers wrapping to the left.
-const RIGHT_FINGERS := Vector3(1.0, -0.45, 0.2)
+const CHEST_OFFSET := Vector3(0.0, -0.42, -0.18)
+## How far each finger joint bends to wrap the weapon (degrees).
+const FINGER_CURL_LEFT := 38.0
+const FINGER_CURL_RIGHT := 42.0
+const THUMB_CURL := 15.0
 
 
 @export var weapon_holder_path: NodePath
@@ -20,6 +21,8 @@ const RIGHT_FINGERS := Vector3(1.0, -0.45, 0.2)
 var _skel: Skeleton3D
 var _holder: Node3D
 var _targets := {}
+var _hand_pose: SkeletonModifier3D
+var _palm_local := {}  # side -> palm surface centre in hand-bone space
 
 
 func _ready() -> void:
@@ -51,13 +54,11 @@ func _ready() -> void:
 		ik.set_target_node(i, ik.get_path_to(target))
 		ik.set_pole_node(i, ik.get_path_to(pole))
 		i += 1
-	var hand_pose := preload("res://scripts/player/hand_pose_modifier.gd").new()
-	_skel.add_child(hand_pose)  # after the IK, so it runs second
-	hand_pose.hands = {
-		_bone("hand.L"): LEFT_FINGERS,
-		_bone("hand.R"): RIGHT_FINGERS,
-	}
-	_pose_hands()
+	_hand_pose = preload("res://scripts/player/hand_pose_modifier.gd").new()
+	_skel.add_child(_hand_pose)  # after the IK, so it runs second
+	for side in ["L", "R"]:
+		_palm_local[side] = _palm_centre(side)
+	_pose_fingers()
 
 
 func _process(_delta: float) -> void:
@@ -66,19 +67,52 @@ func _process(_delta: float) -> void:
 	var grips: Node3D = _holder.current_grips()
 	if grips == null:
 		return
-	# The rig's left hand (L) supports the handguard, the right holds the grip.
-	_targets["R"].global_position = grips.get_node("RightHand").global_position
-	_targets["L"].global_position = grips.get_node("LeftHand").global_position
+	var skel_basis_inv := _skel.global_basis.inverse()
+	var poses := {}
+	for side in ["L", "R"]:
+		var marker := grips.get_node("LeftPalm" if side == "L" else "RightPalm") as Node3D
+		var g := marker.global_transform
+		var fingers := -g.basis.z.normalized()
+		var palm_n := g.basis.y.normalized()
+		# Hand bone axes: +Y along the fingers; the palm faces -X on the left
+		# hand and +X on the right one.
+		var x := -palm_n if side == "L" else palm_n
+		var z := x.cross(fingers).normalized()
+		x = fingers.cross(z).normalized()
+		var hand_basis := Basis(x, fingers, z)
+		# Wrist = palm point minus the palm's offset from the wrist.
+		_targets[side].global_position = g.origin - hand_basis * (_palm_local[side] as Vector3)
+		poses[_bone("hand." + side)] = (skel_basis_inv * hand_basis).orthonormalized()
+	_hand_pose.hands = poses
 
 
-## Curl the fingers (each joint bends half of FINGER_CURL) into a grip.
-func _pose_hands() -> void:
+## Palm surface centre relative to the hand bone: between the palm bone and
+## the knuckles, offset out to the skin on the palm side.
+func _palm_centre(side: String) -> Vector3:
+	var hand := _bone("hand." + side)
+	var inv := _skel.get_bone_global_rest(hand).affine_inverse()
+	var palm := inv * _skel.get_bone_global_rest(_bone("palm." + side)).origin
+	var knuckle := inv * _skel.get_bone_global_rest(_bone("middle1." + side)).origin
+	var centre := palm.lerp(knuckle, 0.5)
+	# Measured on the rig: the left palm's skin sits ~8 cm from the bone line
+	# along the palm normal, the right one ~2 cm.
+	var out := Vector3(0.08 if side == "L" else 0.018, 0, 0)
+	return centre + out
+
+
+## Fingers wrap around the weapon; the thumb rests lightly against it.
+func _pose_fingers() -> void:
 	for i in _skel.get_bone_count():
 		var n := _skel.get_bone_name(i)
+		if n.contains("_end"):
+			continue
 		var rest := _skel.get_bone_rest(i).basis.get_rotation_quaternion()
-		if n.begins_with("point") or n.begins_with("mid") or n.begins_with("ring") or n.begins_with("pink"):
-			if not n.contains("_end"):
-				_skel.set_bone_pose_rotation(i, rest * Quaternion(Vector3.RIGHT, deg_to_rad(FINGER_CURL / 2.0)))
+		var curl := FINGER_CURL_LEFT if n.contains(".L") else FINGER_CURL_RIGHT
+		if n.begins_with("thumb"):
+			curl = THUMB_CURL
+		elif not (n.begins_with("point") or n.begins_with("mid") or n.begins_with("ring") or n.begins_with("pink")):
+			continue
+		_skel.set_bone_pose_rotation(i, rest * Quaternion(Vector3.RIGHT, deg_to_rad(curl)))
 
 
 func _tint(mi: MeshInstance3D) -> void:
