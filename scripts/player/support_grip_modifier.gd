@@ -18,6 +18,9 @@ var axis_up := Vector3.UP
 var centre_up := 0.04
 ## How far the hand is turned around the barrel line (degrees).
 var roll_degrees := 70.0
+## Extra drop of the hand below the weapon and out to its left (metres), so
+## the palm rests on the wood instead of sinking into it.
+var hand_drop := Vector2.ZERO
 
 
 func _process_modification() -> void:
@@ -30,6 +33,9 @@ func _process_modification() -> void:
 	var h := sk.get_bone_global_pose(hand)
 	var turn := Basis(dir, deg_to_rad(roll_degrees))
 	var new_hand := Transform3D(turn * h.basis, pivot + turn * (h.origin - pivot))
+	var up := (wb.basis * axis_up).normalized()
+	var left := up.cross(dir).normalized()
+	new_hand.origin += -up * hand_drop.x + left * hand_drop.y
 	sk.set_bone_global_pose(hand, new_hand)
 	_reach(sk, new_hand.origin)
 	_twist_forearm(sk, new_hand.basis, h.basis, dir)

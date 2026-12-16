@@ -22,6 +22,9 @@ const RIGS := {
 		# The animator's left hand grips from above; turn it this far around
 		# the barrel so it cradles the handguard from below.
 		"support_roll": -55.0,
+		# Then lower it (down, out to the left; metres) so the palm rests on
+		# the wood instead of sinking into it.
+		"support_drop": Vector2(0.025, 0.012),
 		# The rig gun's barrel and top directions in the weapon bone's space,
 		# measured from its mesh.
 		"forward": Vector3(-0.02, 0.78, 0.625),
@@ -97,6 +100,7 @@ func setup(rig_id: String, weapon: Node3D, offset: Vector3) -> void:
 	grip.axis_forward = rig["forward"]
 	grip.axis_up = rig["up"]
 	grip.roll_degrees = rig["support_roll"]
+	grip.hand_drop = rig["support_drop"]
 	skel.add_child(grip)
 
 	_anim = model.find_children("*", "AnimationPlayer", true, false)[0]

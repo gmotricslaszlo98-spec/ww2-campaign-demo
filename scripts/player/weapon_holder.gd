@@ -12,8 +12,8 @@ const WEAPONS := [
 	# handguard in the animator's hands
 	["Karabiner 98k", "kar98k", 1.11, false, false, [], "bolt_rifle", Vector3(0.0195, -0.02, -0.006)],
 	["M1 Garand", "m1_garand", 1.10, false, false, ["Object_4"], "bolt_rifle", Vector3(0.027, 0.0, 0.0)],  # loose ammo clip
-	["Thompson M1A1", "thompson_m1a1", 0.81, true, false, [], "bolt_rifle", Vector3(0.02, -0.03, 0.0)],
-	["MP 40", "mp40", 0.83, false, false, [], "bolt_rifle", Vector3(-0.021, -0.04, 0.0)],
+	["Thompson M1A1", "thompson_m1a1", 0.81, true, false, [], "bolt_rifle", Vector3(0.02, -0.035, -0.012)],
+	["MP 40", "mp40", 0.83, false, false, [], "bolt_rifle", Vector3(-0.021, -0.04, -0.02)],
 ]
 
 signal weapon_changed(name: String)
