@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/player/weapon_holder.gd" id="2_weapons"]
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="3_hud"]
 [ext_resource type="Script" path="res://scripts/player/player_body.gd" id="4_body"]
+[ext_resource type="Script" path="res://scripts/player/fp_arms.gd" id="5_arms"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.35
@@ -24,13 +25,16 @@ fov = 75.0
 near = 0.02
 
 [node name="WeaponHolder" type="Node3D" parent="Head/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, -0.2, -0.18)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, -0.15, -0.2)
 script = ExtResource("2_weapons")
+
+[node name="Arms" type="Node3D" parent="Head/Camera3D"]
+script = ExtResource("5_arms")
+weapon_holder_path = NodePath("../WeaponHolder")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("3_hud")
 
 [node name="Body" type="Node3D" parent="."]
 script = ExtResource("4_body")
-weapon_holder_path = NodePath("../Head/Camera3D/WeaponHolder")
 head_path = NodePath("../Head")

@@ -6,11 +6,11 @@ extends Node3D
 ## Shooting arrives in Step 2.
 
 const WEAPONS := [
-	# name, Sketchfab folder, real length (m), barrel_flip, upside_down
-	["Karabiner 98k", "kar98k", 1.11, false, false],
-	["M1 Garand", "m1_garand", 1.10, false, false],
-	["Thompson M1A1", "thompson_m1a1", 0.81, true, false],
-	["MP 40", "mp40", 0.83, false, false],
+	# name, Sketchfab folder, real length (m), barrel_flip, upside_down, meshes to hide
+	["Karabiner 98k", "kar98k", 1.11, false, false, []],
+	["M1 Garand", "m1_garand", 1.10, false, false, ["Object_4"]],  # loose ammo clip
+	["Thompson M1A1", "thompson_m1a1", 0.81, true, false, []],
+	["MP 40", "mp40", 0.83, false, false, []],
 ]
 
 signal weapon_changed(name: String)
@@ -25,6 +25,9 @@ func _ready() -> void:
 		var pivot := Node3D.new()
 		add_child(pivot)
 		var inst := scene.instantiate() as Node3D
+		for hidden in w[5]:
+			for n in inst.find_children(hidden, "MeshInstance3D", true, false):
+				n.free()
 		pivot.add_child(inst)
 		_fit(inst, w[2], w[3], w[4])
 		_add_grips(pivot, w[2])
@@ -58,11 +61,11 @@ func _add_grips(pivot: Node3D, length: float) -> void:
 	# supporting hand just ahead of the magazine.
 	var right := Marker3D.new()
 	right.name = "RightHand"
-	right.position = Vector3(0.02, 0.0, -length * 0.25 + length * 0.18)
+	right.position = Vector3(0.04, -0.03, -length * 0.25 + length * 0.2)
 	pivot.add_child(right)
 	var left := Marker3D.new()
 	left.name = "LeftHand"
-	left.position = Vector3(-0.03, 0.0, -length * 0.25 - length * 0.02)
+	left.position = Vector3(0.0, -0.075, -length * 0.25 - length * 0.15)
 	pivot.add_child(left)
 
 
