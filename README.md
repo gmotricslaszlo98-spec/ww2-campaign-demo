@@ -21,3 +21,9 @@ WASD move · Mouse look · Shift sprint · Ctrl/C crouch · Space jump · 1-4 or
 
 ## Credits
 Poly Haven assets are CC0 (`assets/polyhaven/CREDITS.md`). Sketchfab models are CC-BY 4.0 (`assets/sketchfab/CREDITS.md`); their authors are credited in-game on the F1 credits screen, which the licence requires.
+
+## Hands on the weapons
+The first-person arms come from an animated rig (`scripts/player/view_model.gd`). A skeleton modifier (`hand_contact_modifier.gd`) keeps palms and fingers on each weapon's surface every frame, using a solid 5 mm grid of the weapon in `assets/volumes/`. After changing a weapon model or its fit in `weapon_holder.gd`, re-bake:
+
+    godot --headless -s res://tools/dump_weapon_triangles.gd
+    python3 tools/bake_weapon_volumes.py

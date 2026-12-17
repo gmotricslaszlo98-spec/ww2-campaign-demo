@@ -14,6 +14,7 @@ const RIGS := {
 		"glb": "res://assets/sketchfab/fps_rifle_rig/fps_rifle_rig.glb",
 		"weapon_bone": "Body_057",
 		"hide": ["Object_89", "Object_90"],  # the rig's own rifle and sling
+		"arms_mesh": "Object_9",
 		# Where the eye sits in rig space (the rig looks down +Z).
 		"eye": Vector3(0.08, 0.19, 0.06),
 		# Turns the whole rig (pitch, yaw in degrees) so the barrel comes in
@@ -50,12 +51,14 @@ var _anims: Dictionary
 var _mount: Node3D
 var _body: CharacterBody3D
 var _busy := false
+var contact: SkeletonModifier3D
 
 
 ## `offset` places our weapon's pivot along the rig gun's forward, up and right
 ## axes so that its grip and handguard land in the animator's hands (measured
 ## per weapon from both meshes).
-func setup(rig_id: String, weapon: Node3D, offset: Vector3) -> void:
+## `volume_name` names the weapon's baked solid volume (assets/volumes/).
+func setup(rig_id: String, weapon: Node3D, offset: Vector3, volume_name: String) -> void:
 	var rig: Dictionary = RIGS[rig_id]
 	_anims = rig["anims"]
 	var turn := Node3D.new()
@@ -103,6 +106,15 @@ func setup(rig_id: String, weapon: Node3D, offset: Vector3) -> void:
 	grip.hand_drop = rig["support_drop"]
 	skel.add_child(grip)
 
+	contact = preload("res://scripts/player/hand_contact_modifier.gd").new()
+	contact.volume = WeaponVolume.load_baked("res://assets/volumes/%s.vol" % volume_name)
+	contact.weapon_bone = grip.weapon_bone
+	contact.mount = _mount.transform
+	for side in ["L", "R"]:
+		contact.hands.append(_hand_bones(skel, side))
+	contact.probes = _skin_probes(model.find_child(rig["arms_mesh"], true, false), skel)
+	skel.add_child(contact)  # added last, so it runs after the grip turn
+
 	_anim = model.find_children("*", "AnimationPlayer", true, false)[0]
 	for key in ["idle", "walk"]:
 		_anim.get_animation(_anims[key]).loop_mode = Animation.LOOP_LINEAR
@@ -129,3 +141,60 @@ func _unhandled_input(event: InputEvent) -> void:
 		_busy = true
 		_anim.play(_anims["reload"], 0.15)
 
+
+
+## Bones of one hand of this rig ("L" or "R"): the arm chain, the palm and
+## the finger chains from knuckle to tip (thumb last).
+func _hand_bones(skel: Skeleton3D, side: String) -> Dictionary:
+	var b := func(prefix: String) -> int:
+		for i in skel.get_bone_count():
+			if skel.get_bone_name(i).begins_with(prefix):
+				return i
+		return -1
+	var bone := func(num: int) -> int: return b.call("Bone_%s.%03d_" % [side, num])
+	var fingers := []
+	var palm := [b.call("Hand_%s_" % side)]
+	for base in [4, 8, 12, 16]:
+		palm.append(bone.call(base))
+		fingers.append([bone.call(base + 1), bone.call(base + 2), bone.call(base + 3)])
+	palm.append(bone.call(20))
+	fingers.append([bone.call(21), bone.call(22)])
+	return {
+		"hand": palm[0],
+		"upper": b.call("UpArm_%s_" % side),
+		"fore": b.call("Forearm_%s_" % side),
+		"wrist_end": b.call("BoneTwist_01.%s_end" % side),
+		"palm": palm,
+		"fingers": fingers,
+	}
+
+
+## Points on the hands' skin, each in the space of the bone that moves it
+## most, at most 24 per bone.
+func _skin_probes(arms: MeshInstance3D, skel: Skeleton3D) -> Dictionary:
+	var all := {}
+	for s in arms.mesh.get_surface_count():
+		var arr := arms.mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var per := bones.size() / v.size()
+		for i in v.size():
+			var best := 0
+			for k in per:
+				if weights[i * per + k] > weights[i * per + best]:
+					best = k
+			var bind := bones[i * per + best]
+			var bone := skel.find_bone(arms.skin.get_bind_name(bind))
+			if not all.has(bone):
+				all[bone] = PackedVector3Array()
+			all[bone].append(arms.skin.get_bind_pose(bind) * v[i])
+	var out := {}
+	for bone in all:
+		var pts: PackedVector3Array = all[bone]
+		var step := maxi(1, pts.size() / 24)
+		var keep := PackedVector3Array()
+		for i in range(0, pts.size(), step):
+			keep.append(pts[i])
+		out[bone] = keep
+	return out
