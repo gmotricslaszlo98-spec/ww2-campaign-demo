@@ -2,14 +2,35 @@
 
 - Cobblestone Floor 08 (`cobblestone_floor_08`) by Rob Tuytel: https://polyhaven.com/a/cobblestone_floor_08
 - Brown Mud (`brown_mud`) by Rob Tuytel: https://polyhaven.com/a/brown_mud
-- Plastered Wall 03 (`plastered_wall_03`) by Rob Tuytel: https://polyhaven.com/a/plastered_wall_03
 - Old Stone Wall (`old_stone_wall`) by Charlotte Baglioni: https://polyhaven.com/a/old_stone_wall
-- Clay Roof Tiles (`clay_roof_tiles`) by Amal Kumar: https://polyhaven.com/a/clay_roof_tiles
 - Weathered Brown Planks (`weathered_brown_planks`) by Dimitrios Savva, Rico Cilliers: https://polyhaven.com/a/weathered_brown_planks
+- Sparse Grass (`sparse_grass`) by Amal Kumar: https://polyhaven.com/a/sparse_grass
+- Burned Ground 01 (`burned_ground_01`) by Rob Tuytel: https://polyhaven.com/a/burned_ground_01
+- Hessian 230 (`hessian_230`) by colormass, Rico Cilliers: https://polyhaven.com/a/hessian_230
 - Bolt Action Rifle 7.62 (`bolt_action_rifle_7_62`) by Mateusz Sadek: https://polyhaven.com/a/bolt_action_rifle_7_62
 - Wooden Military Crate (`wooden_military_crate`) by Prabhjinder Singh: https://polyhaven.com/a/wooden_military_crate
 - Old Military Crate (`old_military_crate`) by Jack Mava: https://polyhaven.com/a/old_military_crate
 - Ammo Box (`ammo_box`) by DanKit: https://polyhaven.com/a/ammo_box
 - Wooden Barrels 01 (`wooden_barrels_01`) by James Ray Cock: https://polyhaven.com/a/wooden_barrels_01
 - Wooden Crate 01 (`wooden_crate_01`) by James Ray Cock: https://polyhaven.com/a/wooden_crate_01
+- Dead Tree Trunk (`dead_tree_trunk`) by Rob Tuytel: https://polyhaven.com/a/dead_tree_trunk
+- Shrub 02 (`shrub_02`) by Rico Cilliers: https://polyhaven.com/a/shrub_02
+- Shrub 04 (`shrub_04`) by Rico Cilliers: https://polyhaven.com/a/shrub_04
+- Grass Medium 01 (`grass_medium_01`) by Rob Tuytel, Rico Cilliers: https://polyhaven.com/a/grass_medium_01
+- Rock Moss Set 01 (`rock_moss_set_01`) by Kless Gyzen: https://polyhaven.com/a/rock_moss_set_01
+- Street Lamp 01 (`street_lamp_01`) by Josh Dean: https://polyhaven.com/a/street_lamp_01
+- Wine Barrel 01 (`wine_barrel_01`) by James Ray Cock: https://polyhaven.com/a/wine_barrel_01
+- Old Tyre (`old_tyre`) by MP: https://polyhaven.com/a/old_tyre
+- Rusted Wheel Rim 01 (`rusted_wheel_rim_01`) by John Hutcheson: https://polyhaven.com/a/rusted_wheel_rim_01
+- Covered Car (`covered_car`) by MP: https://polyhaven.com/a/covered_car
+- Wooden Picnic Table (`wooden_picnic_table`) by Ulan Cabanilla: https://polyhaven.com/a/wooden_picnic_table
+- Hand Truck (`hand_truck`) by Mutanzom3D: https://polyhaven.com/a/hand_truck
+- Cement Bag (`cement_bag`) by PierreB3D: https://polyhaven.com/a/cement_bag
+- Metal Jerrycan Green (`metal_jerrycan_green`) by Ulan Cabanilla: https://polyhaven.com/a/metal_jerrycan_green
+- Old Gas Mask (`old_gas_mask`) by Michał Wiśniewski: https://polyhaven.com/a/old_gas_mask
+- Stick Grenade (`stick_grenade`) by singaii: https://polyhaven.com/a/stick_grenade
+- Vintage Radio Transceiver (`vintage_radio_transceiver`) by Mateusz Sadek: https://polyhaven.com/a/vintage_radio_transceiver
+- Binoculars (`binoculars`) by Derek Wight: https://polyhaven.com/a/binoculars
+- Service Pistol (`service_pistol`) by Mateusz Sadek: https://polyhaven.com/a/service_pistol
 - Kloofendal Overcast (Pure Sky) (`kloofendal_overcast_puresky`) by Greg Zaal: https://polyhaven.com/a/kloofendal_overcast_puresky
+- Farmland Overcast (`farmland_overcast`) by Grzegorz Wronkowski: https://polyhaven.com/a/farmland_overcast
