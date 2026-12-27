@@ -21,7 +21,7 @@ func _init() -> void:
 	if player and args.size() > 5:
 		(player.get_node("Head") as Node3D).rotation.x = deg_to_rad(float(args[5]))
 	if player and weapon >= 0:
-		player.get_node("Head/Camera3D/WeaponHolder").select(weapon)
+		player.get_node("Head/Camera3D/WeaponHolder").select_now(weapon)
 	for i in frames:
 		await process_frame
 	var img := root.get_viewport().get_texture().get_image()

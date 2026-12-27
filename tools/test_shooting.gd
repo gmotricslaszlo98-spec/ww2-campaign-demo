@@ -1,0 +1,104 @@
+extends SceneTree
+## Plays the test village without a screen and checks the shooting rules:
+## godot --headless --fixed-fps 60 -s res://tools/test_shooting.gd
+## Exits with code 1 if anything fails.
+
+var failed := 0
+
+
+func check(what: String, ok: bool, detail := "") -> void:
+	print(("ok    " if ok else "FAIL  "), what, "" if detail == "" else "  (%s)" % detail)
+	if not ok:
+		failed += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _init() -> void:
+	seed(1)
+	change_scene_to_file("res://scenes/levels/test_range.tscn")
+	await frames(5)
+	var player := current_scene.get_node("Player")
+	var guns: Node3D = player.weapons
+
+	# Semi-automatic: one shot per click; automatic: keeps firing at its rate.
+	guns.select_now(1)
+	Input.action_press("fire")
+	await frames(60)
+	Input.action_release("fire")
+	check("Garand fires once per click", guns._ammo[1].x == 7)
+	guns.select_now(3)
+	await frames(2)
+	Input.action_press("fire")
+	await frames(120)
+	Input.action_release("fire")
+	check("MP 40 fires about 500 rounds a minute", absi(32 - guns._ammo[3].x - 17) <= 1, "%d in 2 s" % (32 - guns._ammo[3].x))
+
+	# Bolt action: a second click does nothing until the bolt is closed, and a
+	# reload asked for meanwhile happens afterwards.
+	guns.select_now(0)
+	await frames(2)
+	for i in 4:
+		Input.action_press("fire")
+		await frames(3)
+		Input.action_release("fire")
+		await frames(3)
+	check("Kar98k waits for the bolt", guns._ammo[0].x == 4)
+	guns.reload()
+	await frames(110)
+	check("reload waits for the bolt", guns.state == guns.State.RELOADING)
+	await frames(200)
+	check("reload tops up from the reserve", guns._ammo[0] == Vector2i(5, 59), str(guns._ammo[0]))
+
+	# Empty: dry click starts a reload; switching away cancels it.
+	guns._ammo[2] = Vector2i(0, 40)
+	guns.select_now(2)
+	await frames(2)
+	Input.action_press("fire")
+	await frames(5)
+	Input.action_release("fire")
+	check("empty gun starts reloading", guns.state == guns.State.RELOADING)
+	guns.select(1)
+	await frames(80)
+	check("switching cancels the reload", guns.current == 1 and guns.state == guns.State.READY and guns._ammo[2].x == 0)
+
+	# Aimed shots land where the sights point: the middle of the view.
+	for w in 4:
+		guns.select_now(w)
+		player.global_position = Vector3(2.4, 0.05, 20)
+		player.rotation.y = 0.0
+		player.head.rotation.x = 0.0
+		player.velocity = Vector3.ZERO
+		Input.action_press("aim")
+		await frames(60)
+		var dir: Vector3 = guns._view().transform.basis * guns._aim_basis_now() * Vector3.FORWARD
+		var off := rad_to_deg(dir.angle_to(Vector3.FORWARD))
+		check("%s sights are on the crosshair" % guns.WEAPONS[w][0], off < 0.35, "%.2f degrees" % off)
+		Input.action_release("aim")
+		await frames(30)
+
+	# Soldiers: wounded, killed, then back.
+	var soldier: SoldierTarget = current_scene.find_children("*", "SoldierTarget", true, false)[0]
+	guns.select_now(1)
+	player.global_position = soldier.global_position + Vector3(0, 0.05, 6)
+	player.rotation.y = 0.0
+	await frames(5)
+	var chest := soldier.global_position + Vector3(0, 1.25, 0)
+	guns._shoot_ray(player.camera.global_position, player.camera.global_position.direction_to(chest))
+	check("a chest hit wounds", soldier.alive and soldier.health < 100.0, "health %d" % soldier.health)
+	var head := soldier.global_position + Vector3(0, 1.68, 0)
+	guns._shoot_ray(player.camera.global_position, player.camera.global_position.direction_to(head))
+	check("a head hit kills", not soldier.alive)
+	await frames(60 * 14)
+	check("he is replaced later", soldier.alive and soldier.health == 100.0)
+
+	# Bullets meet the house front itself, not the box around the model.
+	var query := PhysicsRayQueryParameters3D.create(Vector3(0, 1.6, 12), Vector3(-30, 1.6, 12), guns.BULLET_MASK)
+	var hit := root.world_3d.direct_space_state.intersect_ray(query)
+	check("houses stop bullets", not hit.is_empty() and hit["position"].x < -4.0, str(hit.get("position")))
+
+	print("%d failed" % failed)
+	quit(1 if failed else 0)

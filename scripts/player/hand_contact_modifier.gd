@@ -1,8 +1,8 @@
 extends SkeletonModifier3D
-## Runs last, after the animation and the support-grip turn. Keeps both hands
+## Runs last, after the animation and weapon_hold_modifier.gd. Keeps both hands
 ## on the weapon's surface instead of inside it:
-##  - if the palm sinks into the weapon, the hand is moved straight out by the
-##    depth it went in, and the arm is re-bent to follow;
+##  - if the supporting palm sinks into the fore-end, it is lowered until it
+##    rests against it, and the arm is re-bent to follow;
 ##  - each finger joint, from the knuckle out, is opened just enough that the
 ##    finger rests on the surface.
 ## Penetration is measured on points of the hands' actual skin (sampled from
@@ -12,7 +12,11 @@ extends SkeletonModifier3D
 ## about one grid cell, so skin resting on the surface counts as contact.
 const TOLERANCE := 0.004
 const ITERATIONS := 6
+const MAX_DROP := 0.025
 
+const WeaponHold := preload("res://scripts/player/weapon_hold_modifier.gd")
+
+var weapon_hold: WeaponHold
 var volume: WeaponVolume
 var weapon_bone := -1
 ## The weapon pivot relative to the weapon bone.
@@ -22,7 +26,8 @@ var mount := Transform3D.IDENTITY
 var hands: Array[Dictionary] = []
 ## bone -> PackedVector3Array of skin points in that bone's space.
 var probes := {}
-## Deepest penetration seen in the last frame, before and after correction.
+## Deepest penetration in the last frame, before and after correction
+## (measured only with debug on).
 var last_before := 0.0
 var last_after := 0.0
 var debug := false
@@ -36,15 +41,25 @@ func _process_modification() -> void:
 	var to_weapon := (sk.get_bone_global_pose(weapon_bone) * mount).affine_inverse()
 	last_before = 0.0
 	for h in hands:
-		last_before = maxf(last_before, _deepest(sk, to_weapon, _all_bones(h))[0])
+		# A hand that a clip has taken off the weapon (bolt, reload) moves freely.
+		var hold: float = weapon_hold.right_hold if h["side"] == "R" else weapon_hold.left_hold
+		h["hold"] = hold
+		if hold <= 0.0:
+			continue
+		if debug:
+			last_before = maxf(last_before, _deepest(sk, to_weapon, _all_bones(h))[0])
+		if _reuse(sk, to_weapon, h, hold):
+			continue
 		_fix_palm(sk, to_weapon, h)
 		for _pass in 2:
 			for chain in h["fingers"]:
-				_fix_finger(sk, to_weapon, chain)
-	last_after = 0.0
-	for h in hands:
-		last_after = maxf(last_after, _deepest(sk, to_weapon, _all_bones(h))[0])
+				_fix_finger(sk, to_weapon, chain, hold)
+		_remember(sk, to_weapon, h)
 	if debug:
+		last_after = 0.0
+		for h in hands:
+			if h["hold"] >= 1.0:
+				last_after = maxf(last_after, _deepest(sk, to_weapon, _all_bones(h))[0])
 		report = ""
 		for h in hands:
 			for b in _all_bones(h):
@@ -53,36 +68,61 @@ func _process_modification() -> void:
 					report += "%s:%.0f " % [sk.get_bone_name(b), r[0] * 1000]
 
 
-func _fix_palm(sk: Skeleton3D, to_weapon: Transform3D, h: Dictionary) -> void:
-	var hand: int = h["hand"]
+## While a hand simply holds the weapon its pose on it doesn't change, so the
+## last result is put back instead of being worked out again every frame.
+func _reuse(sk: Skeleton3D, to_weapon: Transform3D, h: Dictionary, hold: float) -> bool:
+	var pose := to_weapon * sk.get_bone_global_pose(h["hand"])
+	var tip := to_weapon * sk.get_bone_global_pose(h["fingers"][0][-1]).origin
+	var same: bool = h.has("result") and absf(hold - h["for_hold"]) < 0.002 \
+			and pose.origin.distance_to(h["for_pose"].origin) < 0.0005 \
+			and pose.basis.x.distance_to(h["for_pose"].basis.x) < 0.004 \
+			and pose.basis.y.distance_to(h["for_pose"].basis.y) < 0.004 \
+			and tip.distance_to(h["for_tip"]) < 0.0008
+	if not same:
+		h["for_hold"] = hold
+		h["for_pose"] = pose
+		h["for_tip"] = tip
+		return false
 	var from_weapon := to_weapon.affine_inverse()
+	var result: Dictionary = h["result"]
+	for bone in result:  # hand first, then each finger from the knuckle out
+		sk.set_bone_global_pose(bone, from_weapon * result[bone])
+	if h["side"] == "L":
+		var hand := sk.get_bone_global_pose(h["hand"])
+		WeaponHold.reach(sk, h, hand.origin)
+		sk.set_bone_global_pose(h["hand"], hand)
+	return true
+
+
+func _remember(sk: Skeleton3D, to_weapon: Transform3D, h: Dictionary) -> void:
+	var result := {h["hand"]: to_weapon * sk.get_bone_global_pose(h["hand"])}
+	for chain in h["fingers"]:
+		for bone in chain:
+			result[bone] = to_weapon * sk.get_bone_global_pose(bone)
+	h["result"] = result
+
+
+## Lowers the supporting palm until it rests against the underside. (The right
+## palm wraps the grip and is left where the hold puts it.)
+func _fix_palm(sk: Skeleton3D, to_weapon: Transform3D, h: Dictionary) -> void:
+	if h["side"] != "L":
+		return
+	var hand: int = h["hand"]
+	var down := (to_weapon.affine_inverse().basis * Vector3.DOWN).normalized()
+	var start := sk.get_bone_global_pose(hand).origin
 	for _i in ITERATIONS:
-		# Sum the push needed at every palm point inside the weapon, so a hand
-		# wrapped around a grip is centred on it rather than shoved through
-		# the far side.
-		var push := Vector3.ZERO
-		var worst := 0.0
-		for b in h["palm"]:
-			if not probes.has(b):
-				continue
-			var t := to_weapon * sk.get_bone_global_pose(b)
-			for local in probes[b]:
-				var p: Vector3 = t * local
-				var d := volume.depth_at(p)
-				if d > TOLERANCE:
-					push += volume.outward(p) * d
-					worst = maxf(worst, d)
-		if worst <= TOLERANCE or push.length() < 0.0001:
-			return
-		var step := from_weapon.basis * (push.normalized() * worst * 0.5)
+		var worst: float = _deepest(sk, to_weapon, h["palm"])[0]
 		var g := sk.get_bone_global_pose(hand)
-		g.origin += step
+		var moved := g.origin.distance_to(start)
+		if worst <= TOLERANCE or moved >= MAX_DROP:
+			return
+		g.origin += down * minf(worst * 0.7, MAX_DROP - moved) * float(h["hold"])
 		sk.set_bone_global_pose(hand, g)
-		_reach(sk, h, g.origin)
+		WeaponHold.reach(sk, h, g.origin)
 		sk.set_bone_global_pose(hand, g)
 
 
-func _fix_finger(sk: Skeleton3D, to_weapon: Transform3D, chain: Array) -> void:
+func _fix_finger(sk: Skeleton3D, to_weapon: Transform3D, chain: Array, hold: float) -> void:
 	for k in chain.size():
 		var joint: int = chain[k]
 		for _i in ITERATIONS:
@@ -97,7 +137,7 @@ func _fix_finger(sk: Skeleton3D, to_weapon: Transform3D, chain: Array) -> void:
 			var axis := lever.cross(out)
 			if axis.length() < 0.000001 or lever.length() < 0.002:
 				break
-			var angle := atan2(d - TOLERANCE * 0.5, lever.length())
+			var angle := atan2(d - TOLERANCE * 0.5, lever.length()) * hold
 			g.basis = Basis(axis.normalized(), angle) * g.basis
 			sk.set_bone_global_pose(joint, g)
 
@@ -125,35 +165,3 @@ func _all_bones(h: Dictionary) -> Array:
 	for chain in h["fingers"]:
 		out.append_array(chain)
 	return out
-
-
-## Bends upper arm and forearm so the wrist lands on `target`.
-func _reach(sk: Skeleton3D, h: Dictionary, target: Vector3) -> void:
-	var upper: int = h["upper"]
-	var fore: int = h["fore"]
-	var s := sk.get_bone_global_pose(upper).origin
-	var e := sk.get_bone_global_pose(fore).origin
-	var w := sk.get_bone_global_pose(h["wrist_end"]).origin
-	var a := s.distance_to(e)
-	var b := e.distance_to(w)
-	var to_t := target - s
-	var dist := clampf(to_t.length(), absf(a - b) + 0.001, a + b - 0.001)
-	var t_dir := to_t.normalized()
-	var side := (e - s) - t_dir * (e - s).dot(t_dir)
-	if side.length() < 0.0001:
-		return
-	side = side.normalized()
-	var cos_a := clampf((a * a + dist * dist - b * b) / (2.0 * a * dist), -1.0, 1.0)
-	var elbow := s + t_dir * a * cos_a + side * a * sqrt(1.0 - cos_a * cos_a)
-	_aim(sk, upper, e - s, elbow - s)
-	var e2 := sk.get_bone_global_pose(fore).origin
-	var w2 := sk.get_bone_global_pose(h["wrist_end"]).origin
-	_aim(sk, fore, w2 - e2, target - e2)
-
-
-func _aim(sk: Skeleton3D, bone: int, from: Vector3, to: Vector3) -> void:
-	if from.length() < 0.0001 or to.length() < 0.0001:
-		return
-	var g := sk.get_bone_global_pose(bone)
-	g.basis = Basis(Quaternion(from.normalized(), to.normalized())) * g.basis
-	sk.set_bone_global_pose(bone, g)

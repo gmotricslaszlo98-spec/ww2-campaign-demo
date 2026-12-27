@@ -24,7 +24,6 @@ fov = 75.0
 near = 0.02
 
 [node name="WeaponHolder" type="Node3D" parent="Head/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, -0.15, -0.2)
 script = ExtResource("2_weapons")
 
 [node name="HUD" type="CanvasLayer" parent="."]

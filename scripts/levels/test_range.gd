@@ -8,6 +8,27 @@ const TEX := "res://assets/polyhaven/textures/%s/%s_%s_1k.jpg"
 const MODELS := "res://assets/polyhaven/models/%s/%s_1k.gltf"
 const SKETCHFAB := "res://assets/sketchfab/%s/%s.glb"  # ids written "sf:<name>"
 
+## Physics layers: 1 = what the player bumps into (simple boxes), 2 = what
+## bullets hit (the models' real shape). Soldiers' hit zones are on layer 3.
+const WALK := 1
+const BULLETS := 2
+
+## What bullets kick up from each texture or model; stone if not listed.
+const SURFACES := {
+	"sparse_grass": "dirt", "brown_mud": "dirt", "burned_ground_01": "dirt", "weathered_brown_planks": "wood",
+	"wooden_military_crate": "wood", "old_military_crate": "wood", "wooden_barrels_01": "wood",
+	"wine_barrel_01": "wood", "wooden_crate_01": "wood", "wooden_picnic_table": "wood", "dead_tree_trunk": "wood",
+	"sf:old_cart": "wood", "sf:barbed_wire": "wood", "hand_truck": "metal", "ammo_box": "metal",
+	"metal_jerrycan_green": "metal", "street_lamp_01": "metal", "rusted_wheel_rim_01": "metal",
+	"vintage_radio_transceiver": "metal", "service_pistol": "metal", "stick_grenade": "metal", "binoculars": "metal",
+	"sf:czech_hedgehog": "metal", "sf:mg42": "metal", "sf:stahlhelm_m40": "metal", "sf:opel_blitz_damaged": "metal",
+	"covered_car": "cloth", "cement_bag": "cloth", "sf:sandbags": "cloth", "old_gas_mask": "cloth",
+	"old_tyre": "cloth", "sf:haystack": "dirt",
+}
+## Bullets pass through leaves; trees get a trunk collider instead.
+const NO_BULLET_SHAPE := ["sf:realistic_tree", "sf:linden_tree", "sf:panzergrenadier"]
+
+var _shapes := {}  # mesh -> its bullet shape
 var _materials := {}
 var _scenes := {}
 var _footprints: Array[Rect2] = []  # building areas kept clear of plants
@@ -23,6 +44,7 @@ func _ready() -> void:
 	_build_roadblock()
 	_scatter_props()
 	_scatter_vegetation()
+	_build_practice_targets()
 
 
 # --- helpers -----------------------------------------------------------------
@@ -78,6 +100,8 @@ func add_block(size: Vector3, pos: Vector3, tex_id: String, rot_y := 0.0, uv_sca
 	if not collide:
 		return add_mesh(box, pos, material(tex_id, uv_scale), Vector3(0, rot_y, 0))
 	var body := StaticBody3D.new()
+	body.collision_layer = WALK | BULLETS
+	body.set_meta("surface", SURFACES.get(tex_id, "stone"))
 	body.position = pos
 	body.rotation.y = rot_y
 	add_mesh(box, Vector3.ZERO, material(tex_id, uv_scale), Vector3.ZERO, body)
@@ -120,6 +144,8 @@ func place(id: String, pos: Vector3, rot_y := 0.0, scale := 1.0, collide := true
 	inst.position = pos - Vector3(0, (inst.transform * aabb).position.y, 0)
 	if collide:
 		_add_box_collider(inst, aabb)
+	if not id in NO_BULLET_SHAPE:
+		_add_bullet_shape(inst, SURFACES.get(id, "stone"))
 	return inst
 
 
@@ -146,6 +172,25 @@ func _add_box_collider(root: Node3D, aabb: AABB) -> void:
 	col.position = aabb.get_center()
 	body.add_child(col)
 	root.add_child(body)
+
+
+## Gives a placed model its real shape for bullets, so holes land on the wall
+## you see rather than on the box around it.
+func _add_bullet_shape(root: Node3D, surface: String) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if not _shapes.has(mi.mesh):
+			_shapes[mi.mesh] = mi.mesh.create_trimesh_shape()
+		if _shapes[mi.mesh] == null:
+			continue
+		var body := StaticBody3D.new()
+		body.collision_layer = BULLETS
+		body.collision_mask = 0
+		body.set_meta("surface", surface)
+		var col := CollisionShape3D.new()
+		col.shape = _shapes[mi.mesh]
+		body.add_child(col)
+		mi.add_child(body)
 
 
 ## Draws many copies of a model cheaply: one MultiMesh per sub-mesh and per
@@ -362,8 +407,8 @@ func _build_roadblock() -> void:
 	place("sf:stahlhelm_m40", Vector3(-5.8, 0, -41.8), 0.8, 1.0, false, Vector3.ZERO, 0.3)
 	place("sf:mg42", Vector3(-3.6, 0.53, -40.4), 0.0, 1.0, false, Vector3.ZERO, 1.22)
 	place("sf:sandbags", Vector3(-13, 0, -44), 0.4, 1.0, false)
-	_guard(Vector3(-5.6, 0, -43.0), PI)
-	_guard(Vector3(3.8, 0, -43.6), PI + 0.4)
+	_guard(Vector3(-5.6, 0, -43.0), 0.0)
+	_guard(Vector3(3.8, 0, -43.6), -0.3)
 	_guard(Vector3(8.6, 0, -44.3), PI / 2)
 
 
@@ -429,9 +474,9 @@ func _barbed_wire(a: Vector3, b: Vector3) -> void:
 
 
 ## A German sentry (Sketchfab, Mixamo rig) with arms lowered from the T-pose.
-## Animations arrive with the enemy AI in Step 2.
+## You can shoot him (soldier_target.gd); fighting back comes with the enemy AI.
 func _guard(pos: Vector3, yaw: float) -> void:
-	var g := place("sf:panzergrenadier", pos, yaw, 1.0, true, Vector3.ZERO, 1.8, true)
+	var g := place("sf:panzergrenadier", pos, yaw, 1.0, false, Vector3.ZERO, 1.8, true)
 	if g == null:
 		return
 	for sk in g.find_children("*", "Skeleton3D", true, false):
@@ -443,6 +488,10 @@ func _guard(pos: Vector3, yaw: float) -> void:
 			var fore := _find_bone(skel, "mixamorig_%sForeArm" % side[0])
 			if fore >= 0:
 				skel.set_bone_pose_rotation(fore, skel.get_bone_rest(fore).basis.get_rotation_quaternion() * Quaternion(Vector3.FORWARD, side[1] * deg_to_rad(8)))
+	var soldier := SoldierTarget.new()
+	soldier.position = pos
+	add_child(soldier)
+	soldier.setup(g)
 
 
 func _find_bone(skel: Skeleton3D, prefix: String) -> int:
@@ -506,6 +555,8 @@ func _plant_trees() -> void:
 		cyl.radius = 0.4
 		cyl.height = 4.0
 		col.shape = cyl
+		body.collision_layer = WALK | BULLETS
+		body.set_meta("surface", "wood")
 		body.position = p + Vector3(0, 2.0, 0)
 		body.add_child(col)
 		add_child(body)
@@ -539,3 +590,14 @@ func _in_footprint(p: Vector3) -> bool:
 		if r.has_point(Vector2(p.x, p.z)):
 			return true
 	return false
+
+
+# --- something to shoot at ------------------------------------------------------
+
+func _build_practice_targets() -> void:
+	# Boards down the street from the starting point, near to far.
+	for t in [[Vector3(-2.6, 0, 27), 0.12], [Vector3(1.6, 0, 18), -0.05], [Vector3(-1.4, 0, 3), 0.0], [Vector3(2.4, 0, -14), 0.0]]:
+		var target := PracticeTarget.new()
+		target.position = t[0]
+		target.rotation.y = t[1]
+		add_child(target)
