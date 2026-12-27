@@ -2,7 +2,7 @@ extends CanvasLayer
 ## HUD: crosshair, hit marker, ammunition, control hints, and the asset
 ## credits screen (F1). The CC-BY licence of the Sketchfab models requires showing credits.
 
-const CREDIT_FILES := ["res://assets/sketchfab/CREDITS.md", "res://assets/polyhaven/CREDITS.md"]
+const CREDIT_FILES := ["res://assets/sketchfab/CREDITS.md", "res://assets/polyhaven/CREDITS.md", "res://assets/audio/CREDITS.md"]
 
 const HINT_SECONDS := 25.0
 

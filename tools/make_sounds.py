@@ -1,4 +1,5 @@
-"""Synthesises the game's weapon and impact sounds (original work, no samples).
+"""Synthesises the mechanism and impact sounds (original work, no samples).
+The gunshots are recordings: see cut_gun_sounds.py.
 
     python3 tools/make_sounds.py
 
@@ -63,22 +64,6 @@ def save(name, x, peak=0.9, drive=1.0):
         w.writeframes((x * 32767).astype("<i2").tobytes())
 
 
-def gunshot(name, crack, body_tau, boom_hz, boom_tau, tail, length, drive):
-    s = t(0.4)
-    sweep = boom_hz * (0.45 + 0.9 * np.exp(-s / 0.03))
-    boom = decay(np.sin(2 * np.pi * np.cumsum(sweep) / RATE), boom_tau, 0.001)
-    parts = [
-        (0.0, crack, decay(noise(0.05, 1800, 14000), 0.004, 0.0001)),
-        (0.0005, 1.0, decay(noise(0.4, 150, 5000), body_tau)),
-        (0.001, 1.1, boom),
-        (0.012, 0.35, decay(noise(length - 0.05, 90, 1600), tail, 0.02)),
-    ]
-    # Slap-back from the houses along the street, duller with each bounce.
-    for delay, gain, top in [(0.085, 0.22, 2600), (0.16, 0.15, 1800), (0.29, 0.10, 1100), (0.47, 0.05, 700)]:
-        parts.append((delay, gain, decay(noise(0.3, 120, top), 0.05, 0.006)))
-    save(name, mix(length, *parts), 0.95, drive)
-
-
 def clack(name, hits, length):
     """Metal-on-metal mechanism noise: (start, gain, pitch, decay) per contact."""
     parts = []
@@ -94,11 +79,6 @@ def scrape(seconds, lo, hi):
 
 
 def main():
-    gunshot("shot_kar98k", 1.3, 0.050, 95, 0.110, 0.42, 1.9, 2.6)
-    gunshot("shot_m1_garand", 1.2, 0.042, 105, 0.090, 0.36, 1.7, 2.6)
-    gunshot("shot_thompson_m1a1", 0.7, 0.026, 120, 0.060, 0.20, 1.0, 2.2)
-    gunshot("shot_mp40", 0.9, 0.021, 150, 0.045, 0.18, 0.9, 2.0)
-
     clack("bolt_open", [(0.0, 0.7, 1500, 0.012), (0.09, 1.0, 1100, 0.02)], 0.3)
     clack("bolt_close", [(0.0, 1.0, 1000, 0.018), (0.08, 0.8, 1700, 0.012)], 0.3)
     clack("mag_out", [(0.0, 0.8, 1900, 0.008), (0.05, 0.6, 700, 0.03)], 0.3)

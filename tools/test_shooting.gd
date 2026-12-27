@@ -100,5 +100,9 @@ func _init() -> void:
 	var hit := root.world_3d.direct_space_state.intersect_ray(query)
 	check("houses stop bullets", not hit.is_empty() and hit["position"].x < -4.0, str(hit.get("position")))
 
+	for w in guns.WEAPONS:
+		var takes: AudioStream = guns._effects._stream("shot_" + w[1])
+		check("%s has gunshot recordings" % w[0], takes is AudioStreamRandomizer and takes.streams_count >= 2)
+
 	print("%d failed" % failed)
 	quit(1 if failed else 0)

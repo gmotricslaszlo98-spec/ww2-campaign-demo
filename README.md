@@ -17,7 +17,7 @@ WASD move · Mouse look · Left mouse fire · Right mouse aim (hold Shift to ste
 - `python3 tools/fetch_polyhaven.py` re-downloads the CC0 Poly Haven assets.
 - `python3 tools/fetch_sketchfab.py` re-downloads the Sketchfab models listed in `tools/sketchfab_models.json` (needs a Sketchfab API token; only CC0/CC-BY accepted).
 - `godot -s res://tools/screenshot.gd -- <scene> <out.png> [frames]` saves a screenshot.
-- `python3 tools/make_sounds.py` re-makes the sounds in `assets/audio/` (synthesised; replace a file to use a real recording).
+- `python3 tools/make_sounds.py` re-makes the mechanism and impact sounds; `tools/cut_gun_sounds.py` cuts the gunshots from a CC0 recording library.
 - `godot --headless --fixed-fps 60 -s res://tools/test_shooting.gd` checks the shooting rules.
 - Windows build: `godot --headless --export-release "Windows Desktop" build/windows/WW2CampaignDemo.exe`
 

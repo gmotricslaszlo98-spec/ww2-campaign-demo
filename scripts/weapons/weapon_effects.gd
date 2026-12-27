@@ -88,9 +88,22 @@ func play_at(sound: String, at: Vector3, volume_db := 0.0) -> void:
 	p.play()
 
 
+## A sound file, or a random pick if it comes in numbered takes (name_1, name_2...).
 func _stream(sound: String) -> AudioStream:
 	if not _streams.has(sound):
-		_streams[sound] = load("res://assets/audio/%s.wav" % sound)
+		var path := "res://assets/audio/%s.wav"
+		if ResourceLoader.exists(path % sound):
+			_streams[sound] = load(path % sound)
+		else:
+			var takes := AudioStreamRandomizer.new()
+			takes.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+			var n := 1
+			while ResourceLoader.exists(path % ("%s_%d" % [sound, n])):
+				takes.add_stream(-1, load(path % ("%s_%d" % [sound, n])))
+				n += 1
+			if n == 1:
+				push_warning("Missing sound %s" % sound)
+			_streams[sound] = takes
 	return _streams[sound]
 
 
