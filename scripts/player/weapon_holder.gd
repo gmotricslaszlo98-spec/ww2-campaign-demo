@@ -13,8 +13,8 @@ const WEAPONS := [
 	# meshes to hide, animated arms rig (view_model.gd)
 	["Karabiner 98k", "kar98k", 1.11, false, false, [], "bolt_rifle"],
 	["M1 Garand", "m1_garand", 1.10, false, false, ["Object_4"], "bolt_rifle"],  # loose ammo clip
-	["Thompson M1A1", "thompson_m1a1", 0.81, true, false, [], "bolt_rifle"],
-	["MP 40", "mp40", 0.83, false, false, [], "bolt_rifle"],
+	["Thompson M1A1", "thompson_m1a1", 0.81, false, false, ["bullet_M1A1_Thompson_0"], "smg"],
+	["MP 40", "mp40", 0.83, false, false, [], "smg"],
 ]
 
 signal weapon_changed(name: String)
@@ -33,7 +33,7 @@ const STEADY_SECONDS := 4.0
 ## Where the gun goes when it isn't simply held: [offset (m), turn (degrees)].
 const SPRINT_POSE := [Vector3(-0.03, 0.0, 0.03), Vector3(-12.0, 32.0, 12.0)]
 const LOWERED_POSE := [Vector3(0.05, -0.38, 0.05), Vector3(-38.0, 12.0, 0.0)]
-const CLIP_RELOAD_POSE := [Vector3(-0.06, -0.035, 0.03), Vector3(7.0, 6.0, 14.0)]
+const CLIP_RELOAD_POSE := [Vector3(-0.08, -0.01, -0.12), Vector3(9.0, 7.0, 14.0)]
 
 var current := -1
 var state := State.RAISING
@@ -220,6 +220,7 @@ func _fire() -> void:
 		_view().play_fire()
 	else:
 		_eject_case()
+		_view().cycle_bolt(a.x == 0)
 	if a.x == 0 and stats.has("empty_sound"):
 		_effects.play(stats["empty_sound"], 0.05)
 	_kick()
@@ -411,8 +412,10 @@ func _place_view(delta: float) -> void:
 	view.walk_speed_scale = clampf(speed / 4.0, 0.6, 1.5)
 
 	var reloading: bool = state == State.RELOADING and stats["reload"] == "clip"
-	_reload_pose = move_toward(_reload_pose, 1.0 if reloading else 0.0, delta / 0.3)
-	var opened := smoothstep(0.0, 1.0, _reload_pose)
+	# Working the bolt from the hip turns the rifle a little the same way.
+	var bolting: bool = stats["mode"] == "bolt" and view.busy and state == State.READY
+	_reload_pose = move_toward(_reload_pose, 1.0 if reloading else (0.45 if bolting else 0.0), delta / 0.3)
+	var opened := smoothstep(0.0, 1.0, _reload_pose) * (1.0 if reloading else 1.0 - eased)
 	move += CLIP_RELOAD_POSE[0] * opened
 	turn += CLIP_RELOAD_POSE[1] * opened
 

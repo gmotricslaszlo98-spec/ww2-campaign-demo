@@ -17,6 +17,24 @@ func frames(n: int) -> void:
 		await process_frame
 
 
+## The furthest that hand's fingertip `finger` (4 = thumb) gets from the place `where` gives (weapon
+## space; null = not now) in the next `n` frames. INF if it never gave one.
+func furthest(view: Node3D, side: String, finger: int, where: Callable, n: int) -> float:
+	var got := [-1.0]
+	var look := func() -> void:
+		var at: Variant = where.call(view)
+		if at == null:
+			return
+		var skel: Skeleton3D = view._skel
+		var weapon: Transform3D = skel.get_bone_global_pose(view._weapon_bone) * view._mount.transform
+		var tip := skel.get_bone_global_pose(view.hold.get(side)["ends"][finger]).origin
+		got[0] = maxf(got[0], (weapon.affine_inverse() * tip).distance_to(at))
+	view.contact.modification_processed.connect(look)
+	await frames(n)
+	view.contact.modification_processed.disconnect(look)
+	return got[0] if got[0] >= 0.0 else INF
+
+
 func _init() -> void:
 	seed(1)
 	change_scene_to_file("res://scenes/levels/test_range.tscn")
@@ -64,6 +82,51 @@ func _init() -> void:
 	guns.select(1)
 	await frames(80)
 	check("switching cancels the reload", guns.current == 1 and guns.state == guns.State.READY and guns._ammo[2].x == 0)
+
+	# Hands stay on what they move: the furthest a fingertip gets from it while they do.
+	guns.select_now(0)
+	guns._ammo[0] = Vector2i(5, 60)
+	await frames(30)
+	guns._fire()
+	var far := await furthest(guns._views[0], "right", 4, func(v: Node3D) -> Variant:
+		return v._bolt.transform * v._handle if v.hold.right_led_weight > 0.99 else null, 90)
+	check("the hand works the Kar98k's bolt handle", far < 0.035, "%.0f mm" % (far * 1000))
+	for w in 2:
+		guns.select_now(w)
+		guns._ammo[w] = Vector2i(1, 60)
+		await frames(30)
+		guns.reload()
+		far = await furthest(guns._views[w], "right", 4, func(v: Node3D) -> Variant:
+			var held: bool = not v._phases.is_empty() and v._phases[0][0] == "bring"
+			return v._clip_reload.transform * Vector3(0, v._clip_reload._height, 0.018) if held else null, 200)
+		check("%s clip is carried in the hand" % guns.WEAPONS[w][0], far < 0.02, "%.0f mm" % (far * 1000))
+	for w in [2, 3]:
+		guns.select_now(w)
+		guns._ammo[w] = Vector2i(1, 60)
+		await frames(30)
+		guns.reload()
+		far = await furthest(guns._views[w], "left", 1, func(v: Node3D) -> Variant:
+			var out: bool = v._magazine.position.length() > 0.02
+			return v._magazine.transform * (guns.stats["magazine_foot"] + Vector3(0, 0.06, 0)) if out else null, 190)
+		check("%s magazine is carried in the hand" % guns.WEAPONS[w][0], far < 0.07, "%.0f mm" % (far * 1000))
+
+	# The Garand's bolt stays open after the last round, also if a reload is
+	# broken off, and closes on a fresh clip.
+	guns.select_now(1)
+	guns._ammo[1] = Vector2i(1, 60)
+	guns._fire()
+	await frames(20)
+	check("empty Garand stays open", guns._views[1]._slide == 1.0)
+	guns.reload()
+	await frames(200)
+	check("loaded Garand is closed", guns._views[1]._slide == 0.0 and guns._ammo[1].x == 8)
+	guns._ammo[1].x = 5
+	guns.reload()
+	await frames(60)
+	guns._views[1].cancel()
+	guns.state = guns.State.READY
+	await frames(10)
+	check("Garand closes when a reload is broken off", guns._views[1]._slide == 0.0)
 
 	# Aimed shots land where the sights point: the middle of the view.
 	for w in 4:
