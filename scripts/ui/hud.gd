@@ -85,6 +85,7 @@ func _process(delta: float) -> void:
 	_marker = move_toward(_marker, 0.0, delta * 4.0)
 	_shown_for += delta
 	_hint.modulate.a = 0.7 * clampf(HINT_SECONDS - _shown_for, 0.0, 1.0)
+	_notice.visible = _holder.state != _holder.State.RELOADING
 	_crosshair.queue_redraw()
 
 
