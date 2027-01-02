@@ -1,0 +1,63 @@
+class_name MagazineReload
+extends RefCounted
+## Changes a box magazine: the left hand leaves the fore-end, draws the magazine
+## straight down, drops out of view with it and comes back up with a full one.
+## All in weapon space (see weapon_stats.gd). The gun's own movement comes from
+## the arms rig's reload clip, so times are seconds in that clip.
+
+## The magazine on its way, from where it sits: [time, offset (m), turn (degrees),
+## whether it stops there]. It turns around its top end.
+const WAY := [
+	[0.62, Vector3.ZERO, Vector3.ZERO, true],
+	[0.80, Vector3(0.0, -0.075, 0.004), Vector3.ZERO, false],
+	[0.96, Vector3(-0.030, -0.160, 0.030), Vector3(-8.0, 6.0, -12.0), false],
+	[1.28, Vector3(-0.120, -0.590, 0.240), Vector3(-25.0, 15.0, -30.0), true],
+	[1.40, Vector3(-0.120, -0.590, 0.240), Vector3(-25.0, 15.0, -30.0), true],
+	[1.84, Vector3(-0.045, -0.205, 0.050), Vector3(-14.0, 8.0, -16.0), false],
+	[2.14, Vector3(-0.003, -0.118, 0.006), Vector3(-4.0, 1.0, -3.0), false],
+	[2.34, Vector3(0.0, -0.072, 0.0), Vector3.ZERO, false],
+	[2.56, Vector3.ZERO, Vector3.ZERO, true],
+]
+const ON_MAGAZINE := 0.46   # when the hand has closed on it
+const OFF_MAGAZINE := 2.66  # and when it lets go again
+const BACK := 3.28          # holding the fore-end again
+## The hand between fore-end and magazine, passing below the gun.
+const BELOW_FORE_END := Vector3(-0.020, -0.050, 0.020)
+const BESIDE_MAGAZINE := Vector3(-0.045, -0.012, -0.015)
+
+var hand := Transform3D.IDENTITY      # where the left hand is now
+var fingers := {}                     # and its finger rotations by bone
+var magazine := Transform3D.IDENTITY  # where the magazine is, from its seat
+
+var _path := HandPath.new()
+var _grip: Transform3D
+
+
+## `held` and `held_fingers` are the hand on the fore-end, `grip` and
+## `grip_fingers` on the seated magazine, whose top end is at `top`.
+func _init(held: Transform3D, held_fingers: Dictionary, grip: Transform3D, grip_fingers: Dictionary,
+		open_fingers: Dictionary, top: Vector3) -> void:
+	_grip = grip
+	_path.add(0.0, held, held_fingers, true)
+	_path.add(0.15, _between(held, grip, 0.3, BELOW_FORE_END), open_fingers)
+	_path.add(0.33, _between(grip, held, 0.2, BESIDE_MAGAZINE), open_fingers)
+	_path.add(ON_MAGAZINE, grip, grip_fingers, true)
+	for at in WAY:
+		var turn := Basis.from_euler((at[2] as Vector3) * (PI / 180.0))
+		_path.add(at[0], Transform3D(turn, top - turn * top + (at[1] as Vector3)) * grip, grip_fingers, at[3])
+	_path.add(OFF_MAGAZINE, grip, grip_fingers, true)
+	_path.add(OFF_MAGAZINE + 0.16, _between(grip, held, 0.2, BESIDE_MAGAZINE), open_fingers)
+	_path.add(BACK - 0.20, _between(held, grip, 0.3, BELOW_FORE_END), open_fingers)
+	_path.add(BACK, held, held_fingers, true)
+
+
+func step(now: float) -> void:
+	hand = _path.pose_at(now)
+	fingers = _path.fingers_at(now)
+	var carried: bool = now > WAY[0][0] and now < WAY[-1][0]
+	magazine = hand * _grip.affine_inverse() if carried else Transform3D.IDENTITY
+
+
+## `by` away from `pose`, turned some of the way to `other`.
+static func _between(pose: Transform3D, other: Transform3D, share: float, by: Vector3) -> Transform3D:
+	return Transform3D(pose.basis.orthonormalized().slerp(other.basis.orthonormalized(), share), pose.origin + by)

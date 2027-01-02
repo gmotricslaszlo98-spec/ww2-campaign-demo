@@ -33,6 +33,15 @@ const STEADY_SECONDS := 4.0
 ## Where the gun goes when it isn't simply held: [offset (m), turn (degrees)].
 const SPRINT_POSE := [Vector3(-0.03, 0.0, 0.03), Vector3(-12.0, 32.0, 12.0)]
 const LOWERED_POSE := [Vector3(0.05, -0.38, 0.05), Vector3(-38.0, 12.0, 0.0)]
+## How the gun gives when a reload pushes it: [speed (m/s), turning (degrees/s)].
+const NUDGES := {
+	"bolt_open": [Vector3(0.0, 0.0, 0.35), Vector3(18.0, -6.0, -20.0)],
+	"clip_set": [Vector3(0.0, -0.10, 0.0), Vector3(-10.0, 0.0, 6.0)],
+	"round_in": [Vector3(0.0, -0.28, 0.0), Vector3(-34.0, 5.0, 16.0)],
+	"bolt_close": [Vector3(0.0, 0.0, -0.35), Vector3(-16.0, 6.0, 18.0)],
+	"mag_out": [Vector3(0.0, -0.22, 0.0), Vector3(-26.0, 8.0, 14.0)],
+	"mag_in": [Vector3(0.0, 0.34, 0.0), Vector3(40.0, -8.0, -18.0)],
+}
 const CLIP_RELOAD_POSE := [Vector3(-0.08, -0.01, -0.12), Vector3(9.0, 7.0, 14.0)]
 
 var current := -1
@@ -274,6 +283,11 @@ func _eject_case() -> void:
 
 
 func _on_cue(what: String) -> void:
+	if state == State.RELOADING and NUDGES.has(what):
+		_kick_move.velocity += NUDGES[what][0]
+		_kick_turn.velocity += NUDGES[what][1]
+	if what == "clip_set":
+		return
 	if what == "eject":
 		_eject_case()
 	else:
@@ -411,11 +425,11 @@ func _place_view(delta: float) -> void:
 	view.hold.aim = eased
 	view.walk_speed_scale = clampf(speed / 4.0, 0.6, 1.5)
 
-	var reloading: bool = state == State.RELOADING and stats["reload"] == "clip"
+	var reloading: bool = state == State.RELOADING and stats["reload"] == "clip" and not view.reload_is_settling()
 	# Working the bolt from the hip turns the rifle a little the same way.
 	var bolting: bool = stats["mode"] == "bolt" and view.busy and state == State.READY
 	_reload_pose = move_toward(_reload_pose, 1.0 if reloading else (0.45 if bolting else 0.0), delta / 0.3)
-	var opened := smoothstep(0.0, 1.0, _reload_pose) * (1.0 if reloading else 1.0 - eased)
+	var opened := smoothstep(0.0, 1.0, _reload_pose) * (1.0 if state == State.RELOADING else 1.0 - eased)
 	move += CLIP_RELOAD_POSE[0] * opened
 	turn += CLIP_RELOAD_POSE[1] * opened
 

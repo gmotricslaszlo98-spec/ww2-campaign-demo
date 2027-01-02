@@ -89,7 +89,7 @@ func _init() -> void:
 	await frames(30)
 	guns._fire()
 	var far := await furthest(guns._views[0], "right", 4, func(v: Node3D) -> Variant:
-		return v._bolt.transform * v._handle if v.hold.right_led_weight > 0.99 else null, 90)
+		return v._bolt.transform * v._handle if v._clip_reload._during(v._anim.current_animation_position, "handle", "opened") else null, 90)
 	check("the hand works the Kar98k's bolt handle", far < 0.035, "%.0f mm" % (far * 1000))
 	for w in 2:
 		guns.select_now(w)
@@ -97,8 +97,9 @@ func _init() -> void:
 		await frames(30)
 		guns.reload()
 		far = await furthest(guns._views[w], "right", 4, func(v: Node3D) -> Variant:
-			var held: bool = not v._phases.is_empty() and v._phases[0][0] == "bring"
-			return v._clip_reload.transform * Vector3(0, v._clip_reload._height, 0.018) if held else null, 200)
+			var clip: ClipReload = v._clip_reload
+			var held: bool = clip.visible and v._reload_at < clip._when["guide"]
+			return clip.transform * Vector3(0, clip._height, 0.014) if held else null, 200)
 		check("%s clip is carried in the hand" % guns.WEAPONS[w][0], far < 0.02, "%.0f mm" % (far * 1000))
 	for w in [2, 3]:
 		guns.select_now(w)
@@ -109,6 +110,16 @@ func _init() -> void:
 			var out: bool = v._magazine.position.length() > 0.02
 			return v._magazine.transform * (guns.stats["magazine_foot"] + Vector3(0, 0.06, 0)) if out else null, 190)
 		check("%s magazine is carried in the hand" % guns.WEAPONS[w][0], far < 0.07, "%.0f mm" % (far * 1000))
+
+	# No reload bends the wrist further than a wrist goes, or jerks the hand.
+	for w in 4:
+		guns.select_now(w)
+		guns._ammo[w] = Vector2i(1, 60)
+		await frames(30)
+		guns.reload()
+		var worst := await strain(guns._views[w], "left" if w >= 2 else "right", 190)
+		check("%s reload is easy on the wrist" % guns.WEAPONS[w][0], worst.x < 65.0, "%.0f degrees" % worst.x)
+		check("%s reload moves smoothly" % guns.WEAPONS[w][0], worst.y < 0.03, "%.0f mm more in one frame" % (worst.y * 1000))
 
 	# The Garand's bolt stays open after the last round, also if a reload is
 	# broken off, and closes on a fresh clip.
@@ -169,3 +180,29 @@ func _init() -> void:
 
 	print("%d failed" % failed)
 	quit(1 if failed else 0)
+
+
+## The most a hand's wrist bends (degrees) during the next frames, and the most
+## the hand's step from one frame to the next changes (metres), seen from the gun.
+func strain(view: Node3D, side: String, count: int) -> Vector2:
+	var arm: Dictionary = view.hold.get(side)
+	var skel: Skeleton3D = view._skel
+	var seen: Array = [0.0, []]
+	var look := func() -> void:
+		if not view.busy:
+			return
+		var hand := skel.get_bone_global_pose(arm["hand"])
+		var fore := skel.get_bone_global_pose(arm["fore"]).origin
+		var knuckles: Array = arm["knuckles"]
+		var along: Vector3 = hand.basis * ((knuckles[1] + knuckles[2]) / 2.0)
+		seen[0] = maxf(seen[0], rad_to_deg((hand.origin - fore).angle_to(along)))
+		var weapon: Transform3D = skel.get_bone_global_pose(view._weapon_bone) * view._mount.transform
+		seen[1].append(weapon.affine_inverse() * hand.origin)
+	view.contact.modification_processed.connect(look)
+	await frames(count)
+	view.contact.modification_processed.disconnect(look)
+	var jerk := 0.0
+	var at: Array = seen[1]
+	for i in range(2, at.size()):
+		jerk = maxf(jerk, ((at[i] - at[i - 1]) - (at[i - 1] - at[i - 2])).length())
+	return Vector2(seen[0], jerk)

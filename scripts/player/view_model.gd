@@ -3,7 +3,9 @@ extends Node3D
 ## an arms rig whose idle, walk and reload clips were made by an animator
 ## (Sketchfab, by Cransh, CC-BY) holds the weapon on its weapon bone. Our WW2
 ## weapon replaces the rig's own gun on that bone, so the hands stay exactly
-## where the animator put them and follow every clip.
+## where the animator put them and follow every clip. Reloads
+## and working a bolt are led by our own hand paths (clip_reload.gd,
+## magazine_reload.gd).
 ##
 ## WeaponHolder creates one of these per weapon that has a rig and hands it
 ## the weapon's fitted pivot (see weapon_holder.gd: barrel along -Z, butt at
@@ -41,8 +43,6 @@ const RIGS := {
 			"walk": "Rig|SRifle_Walk",
 			"fire": "Rig|SRifle_Shot_nosight",
 		},
-		# Clip times (seconds) of what happens in the clips above.
-		"fire_cues": [[0.56, "bolt_open"], [0.66, "eject"], [0.96, "bolt_close"]],
 	},
 	"smg": {
 		"glb": "res://assets/sketchfab/fps_smg_rig/fps_smg_rig.glb",
@@ -65,40 +65,19 @@ const RIGS := {
 			"walk": "Rig|KDW_Walk",
 			"reload_magazine": "Rig|KDW_Reload_fast",
 		},
-		"magazine_cues": [[0.72, "mag_out"], [2.66, "mag_in"]],
-		# When the left hand lets go of the weapon and is back on it.
-		"left_away": [0.0, 0.30, 2.95, 3.24],
+		"magazine_cues": [[0.66, "mag_out"], [2.50, "mag_in"]],
+		"magazine_grip_time": 0.6,  # the left hand is on the magazine here
 		"reload_end": 3.45,  # the rest of the clip only settles
 	},
 }
 
-## Reloading a rifle from the top. The bolt work is the animator's (the fire
-## clip); in between, clip_reload.gd takes the right hand to the pouch and
-## presses the cartridges in. [phase, seconds, fire clip time from, to]
-const CLIP_RELOAD_PHASES := [
-	["open", 0.62, 0.12, 0.74],
-	["fetch", 0.40, 0.74, 0.82],
-	["bring", 0.50, 0.82, 0.82],
-	["press", 0.42, 0.82, 0.82],
-	["back", 0.26, 0.82, 0.84],
-	["close", 0.70, 0.84, 1.5],
-]
-## A self-loading rifle shuts its own bolt; the hand goes back to the grip.
-const CLIP_RELOAD_PHASES_SEMI := [
-	["open", 0.62, 0.12, 0.74],
-	["fetch", 0.40, 0.74, 0.82],
-	["bring", 0.50, 0.82, 0.82],
-	["press", 0.42, 0.82, 0.82],
-	["rest", 0.42, 1.5, 1.5],
-]
-## The right hand on the bolt handle: how it is turned from LedHand's start,
-## and where the tips of index, middle, ring, little finger and thumb go,
-## seen from the knob.
-const HANDLE_TURN := Vector3(-8.0, 38.0, -30.0)
+## The right hand on the bolt handle: where its fingers point and the index
+## finger's side faces, and where the tips of index, middle, ring, little finger
+## and thumb go, seen from the knob.
+const HANDLE_HAND := [Vector3(-0.62, 0.05, -0.78), Vector3(0.1, 1.0, 0.1)]
 const HANDLE_TIPS := [Vector3(-0.004, 0.006, -0.017), Vector3(-0.004, -0.010, -0.017),
 	Vector3(0.002, -0.026, -0.012), Vector3(0.012, -0.040, -0.004), Vector3(-0.004, 0.004, 0.018)]
-## Fire clip times between which the hand closes on the handle and lets go.
-const HANDLE_GRAB := [0.14, 0.44, 1.02, 1.18]
+const BOLT_TURN := 40.0  # degrees the rig's bolt, and so ours, turns to open
 
 const BOLT_CYCLE := 0.09  # seconds a self-loading bolt takes back and forth
 
@@ -118,13 +97,12 @@ var _weapon_bone := -1
 var _bolt_bone := -1
 var _magazine_bone := -1
 var _bolt_rest := Transform3D.IDENTITY      # in the weapon bone's space
-var _magazine_rest := Transform3D.IDENTITY
-var _magazine_shift := Vector3.ZERO  # from the rig's magazine to ours
+var _grip := Transform3D.IDENTITY  # the right hand at rest, in weapon space
+var _grip_fingers := {}
 var _bolt: Node3D        # our weapon's own moving parts, in pivot space
 var _bolt_axis := Vector3.ZERO
 var _handle := Vector3.ZERO      # its handle, in pivot space
 var _on_handle: LedHand
-var _from_clip: Array = []       # what ClipReload.pose() last gave
 var _magazine: Node3D
 var _clip_reload: ClipReload  # rifles loaded from the top
 var _slide := 0.0        # how far back a self-loading bolt is, 0 to 1
@@ -135,11 +113,12 @@ var _cycle := 0.0        # > 0 while that bolt cycles after a shot
 var _locked_back := false
 var _was_locked_back := false  # when the reload began
 var _cues: Array = []
-var _phases: Array = []  # what is left of a reload from the top
-var _phase_at := 0.0
-var _phase_speed := 1.0
-var _held_at := 0.0       # the clip time shown during such a reload
-var _magazine_reload := false
+var _clip_reloading := false
+var _cycling := false      # the bolt by hand, after a shot
+var _reload_at := 0.0     # seconds into a reload from the top
+var _reload_speed := 1.0
+var _magazine_reload: MagazineReload  # weapons with a box magazine
+var _magazine_reloading := false
 var _pose_reference := Transform3D.IDENTITY
 var _reference_weight := 0.0
 
@@ -216,15 +195,19 @@ func setup(rig_id: String, weapon: Node3D, volume_name: String, stats: Dictionar
 	if _bolt_bone >= 0:
 		_bolt_rest = from_weapon_bone * skel.get_bone_global_pose(_bolt_bone)
 		_handle = stats.get("bolt_handle", Vector3.ZERO)
-	if _magazine_bone >= 0:
-		_magazine_rest = from_weapon_bone * skel.get_bone_global_pose(_magazine_bone)
-		var foot: Vector3 = rig["magazine_foot"]
-		var rig_foot := _mount.transform.affine_inverse() * (f * foot.x + u * foot.y + r * foot.z)
-		_magazine_shift = (stats["magazine_foot"] as Vector3) - rig_foot
-		hold.left_shift = _magazine_shift + Vector3(0, -0.015, 0)  # nearer the foot: ours is shorter
 	var to_weapon := (skel.get_bone_global_pose(_weapon_bone) * _mount.transform).affine_inverse()
 	for arm in [hold.left, hold.right]:
 		arm["rest"] = to_weapon * skel.get_bone_global_pose(arm["hand"]).origin
+	_grip = to_weapon * skel.get_bone_global_pose(hold.right["hand"])
+	_grip.basis = _grip.basis.orthonormalized()
+	_grip_fingers = _finger_pose(hold.right)
+	if _bolt_bone >= 0:  # the fire clip swings the whole arm
+		for part in ["upper", "fore"]:
+			hold.right_kept[hold.right[part]] = to_weapon * skel.get_bone_global_pose(hold.right[part])
+	hold.right_kept[hold.right["hand"]] = _grip
+	hold.right_kept_fingers = _grip_fingers
+	if _magazine_bone >= 0:
+		_plan_magazine_reload(stats, f, u, r)
 
 	_split_moving_parts(weapon, stats)
 	var n: Node = self
@@ -236,7 +219,7 @@ func setup(rig_id: String, weapon: Node3D, volume_name: String, stats: Dictionar
 func _process(delta: float) -> void:
 	if _anim == null:
 		return
-	if not _phases.is_empty():
+	if _clip_reloading:
 		_step_clip_reload(delta)
 	elif not busy:
 		var moving := _body != null and Vector2(_body.velocity.x, _body.velocity.z).length() > 1.0 \
@@ -246,12 +229,19 @@ func _process(delta: float) -> void:
 			_anim.play(want, 0.25)
 		_anim.speed_scale = walk_speed_scale if moving else 1.0
 	if busy:
-		var now := _anim.current_animation_position if _anim.current_animation != "" else INF
+		var now := _reload_at
+		if not _clip_reloading:
+			now = _anim.current_animation_position if _anim.current_animation != "" else INF
 		while not _cues.is_empty() and now >= _cues[0][0]:
 			cue.emit(_cues.pop_front()[1])
-		if _magazine_reload:
-			var away: Array = _rig["left_away"]
-			hold.left_away = smoothstep(away[0], away[1], now) * (1.0 - smoothstep(away[2], away[3], now))
+		if _cycling:
+			_clip_reload.step(minf(now, _clip_reload.length))  # the clip ends a little later
+		if _magazine_reloading:
+			_magazine_reload.step(now)
+			hold.left_led = _magazine_reload.hand
+			hold.left_fingers = _magazine_reload.fingers
+			hold.left_led_weight = _led_weight(now, MagazineReload.BACK, 0.12)
+			hold.left_arm_weight = _led_weight(now, MagazineReload.BACK, 0.40)
 			if now >= _rig["reload_end"]:
 				_finish_action()
 	else:
@@ -263,7 +253,9 @@ func _process(delta: float) -> void:
 
 ## Kicks and works the bolt (bolt-action rifles).
 func play_fire() -> void:
-	_start(_anims["fire"], 1.0, _rig["fire_cues"], 0.0)
+	_clip_reload.start_cycle(hold.right_held(_grip), _grip_fingers)
+	_start(_anims["fire"], 1.0, _clip_reload.events, 0.0)
+	_cycling = true
 	_reference_weight = 0.6  # keep the clip's kick from filling the view when aiming
 
 
@@ -271,24 +263,20 @@ func play_fire() -> void:
 func play_magazine_reload(seconds: float) -> void:
 	var clip: String = _anims["reload_magazine"]
 	_start(clip, float(_rig["reload_end"]) / seconds, _rig["magazine_cues"], 0.0)
-	_magazine_reload = true
+	_magazine_reloading = true
 
 
 ## Opens the action (unless it is already locked open) and presses cartridges
 ## in from the top. `seconds` is the time with opening it.
 func play_clip_reload(seconds: float) -> void:
-	_start(_anims["fire"], 1.0, [], 0.0)
-	_anim.pause()
-	var phases: Array = CLIP_RELOAD_PHASES_SEMI if _slide_travel > 0.0 else CLIP_RELOAD_PHASES
-	var total := 0.0
-	for p in phases:
-		total += p[1]
-	_phase_speed = total / seconds
-	_phase_at = 0.0
-	_phases = phases.duplicate()
 	_was_locked_back = _locked_back
-	if _locked_back:  # straight from the grip to the pouch
-		_phases = [["fetch", 0.45, 0.0, 0.0]] + phases.slice(2)
+	_clip_reload.start(hold.right_held(_grip), _grip_fingers, false)
+	_reload_speed = _clip_reload.length / seconds
+	if _locked_back:
+		_clip_reload.start(hold.right_held(_grip), _grip_fingers, true)
+	_start(_anims["idle"], 1.0, _clip_reload.events, 0.15)
+	_clip_reloading = true
+	_reload_at = 0.0
 
 
 ## Moves a self-loading rifle's bolt for one shot; after the last round it
@@ -301,7 +289,7 @@ func cycle_bolt(last_round: bool) -> void:
 
 ## Drops whatever clip is playing and goes back to holding the weapon.
 func cancel() -> void:
-	if not _phases.is_empty():
+	if _clip_reloading:
 		_locked_back = _was_locked_back
 	_end_reload()
 	busy = false
@@ -309,6 +297,11 @@ func cancel() -> void:
 	_reference_weight = 0.0
 	_anim.speed_scale = 1.0
 	_anim.play(_anims["idle"])
+
+
+## True once a reload from the top is over but for the hand's way back.
+func reload_is_settling() -> bool:
+	return _clip_reloading and _clip_reload.is_settling(_reload_at)
 
 
 ## The weapon pivot's pose in this node's space, as the current clip has it.
@@ -355,75 +348,95 @@ func _finish_action() -> void:
 
 
 func _end_reload() -> void:
-	_magazine_reload = false
-	hold.left_away = 0.0
-	_phases = []
+	_magazine_reloading = false
+	hold.left_led_weight = 0.0
+	hold.left_arm_weight = 0.0
+	if _magazine:
+		_magazine.transform = Transform3D.IDENTITY
+	_clip_reloading = false
+	_cycling = false
 	if _clip_reload:
 		_clip_reload.visible = false
-	_from_clip = []
 
 
 func _step_clip_reload(delta: float) -> void:
-	_phase_at += delta * _phase_speed
-	while _phase_at >= _phases[0][1]:
-		_phase_at -= _phases[0][1]
-		_phase_done(_phases.pop_front()[0])
-		if _phases.is_empty():
-			_finish_action()
-			return
-	var phase: Array = _phases[0]
-	var share: float = _phase_at / phase[1]
-	_anim.play(_anims["fire"])
-	_held_at = lerpf(phase[2], phase[3], share)
-	_anim.seek(_held_at, true)
-	_anim.pause()
-	_from_clip = _clip_reload.pose(phase[0], share)
-	if phase[0] == "open" and _slide_travel > 0.0:
-		# The hand draws the handle back with the clip's own bolt.
-		var bolt := _skel.get_bone_global_pose(_weapon_bone).affine_inverse() * _skel.get_bone_global_pose(_bolt_bone)
-		var back := (_bolt_rest.origin - bolt.origin).dot((_rig["forward"] as Vector3).normalized())
-		_slide = clampf(back / float(_rig["bolt_travel"]), _slide, 1.0)
+	_reload_at += delta * _reload_speed
+	if _reload_at >= _clip_reload.length:
+		_finish_action()
+		return
+	_clip_reload.step(_reload_at)
+	if _slide_travel > 0.0:
+		if _clip_reload.bolt_back >= 1.0:
+			_locked_back = true
+		if _reload_at >= _clip_reload.events[-1][0]:
+			_locked_back = false
 
 
-func _phase_done(phase: String) -> void:
-	match phase:
-		"open":
-			cue.emit("bolt_open")
-			_locked_back = _slide_travel > 0.0
-		"press":
-			cue.emit("round_in")
-			if _slide_travel > 0.0:
-				_locked_back = false
-				cue.emit("bolt_close")
-		"back":
-			cue.emit("bolt_close")
+## How much a hand is led, `now` seconds into a path that ends at `end`. It
+## starts and ends where the hand is anyway, so this only hands over the details.
+func _led_weight(now: float, end: float, over: float) -> float:
+	return smoothstep(0.0, over, now) * (1.0 - smoothstep(end - over, end, now))
 
 
 ## Puts the right hand on the bolt handle or the cartridge clip.
 func _lead_right_hand() -> void:
-	var on_handle := 0.0
-	if busy and _anim.assigned_animation == _anims["fire"]:
-		var now := _held_at
-		if _phases.is_empty():
-			now = _anim.current_animation_position if _anim.current_animation != "" else 0.0
-		on_handle = smoothstep(HANDLE_GRAB[0], HANDLE_GRAB[1], now) * (1.0 - smoothstep(HANDLE_GRAB[2], HANDLE_GRAB[3], now))
-	var knob: Vector3 = _handle + Vector3(0, 0, _slide * _slide_travel) if _slide_travel > 0.0 else _bolt.transform * _handle
-	hold.right_led = Transform3D(Basis.IDENTITY, knob) * _on_handle.hand
-	hold.right_fingers = _on_handle.fingers
-	hold.right_led_weight = on_handle
-	if _from_clip.is_empty():
-		return
-	var follow: float = _from_clip[2]
-	if on_handle > 0.0:
-		hold.right_led = hold.right_led.interpolate_with(_from_clip[0], follow)
-		var fingers := {}
-		for bone in _from_clip[1]:
-			fingers[bone] = _on_handle.fingers[bone].slerp(_from_clip[1][bone], follow)
-		hold.right_fingers = fingers
-	else:
-		hold.right_led = _from_clip[0]
-		hold.right_fingers = _from_clip[1]
-	hold.right_led_weight = 1.0 - (1.0 - on_handle) * (1.0 - follow)
+	var weight := 0.0
+	var arm_weight := 0.0
+	if _clip_reloading or _cycling:
+		var now := _reload_at if _clip_reloading else _anim.current_animation_position
+		hold.right_led = _clip_reload.hand
+		hold.right_fingers = _clip_reload.fingers
+		weight = _led_weight(now, _clip_reload.length, 0.12)
+		arm_weight = _led_weight(now, _clip_reload.length, 0.40)
+		if _cycling:
+			# The elbow only swings back once the hand is home: when aiming it
+			# would cross the sights.
+			arm_weight = smoothstep(0.0, 0.3, now) * (1.0 - smoothstep(_clip_reload.length - 0.06, _clip_reload.length + 0.2, now))
+	hold.right_led_weight = weight
+	hold.right_arm_weight = arm_weight
+
+
+## Where the bolt handle is with the bolt turned up and drawn back by 0 to 1.
+func _handle_at(turn: float, back: float) -> Vector3:
+	if _slide_travel > 0.0:
+		return _handle + Vector3(0, 0, back * _slide_travel)
+	return _bolt_pose(turn * deg_to_rad(BOLT_TURN), back * float(_rig["bolt_travel"])) * _handle
+
+
+func _bolt_pose(turn: float, back: float) -> Transform3D:
+	var basis := Basis(Vector3.BACK, turn)
+	return Transform3D(basis, _bolt_axis - basis * _bolt_axis + Vector3(0, 0, back))
+
+
+func _finger_pose(arm: Dictionary) -> Dictionary:
+	var out := {arm["palm"][-1]: _skel.get_bone_pose_rotation(arm["palm"][-1])}  # the thumb's base
+	for chain in arm["fingers"]:
+		for bone in chain:
+			out[bone] = _skel.get_bone_pose_rotation(bone)
+	return out
+
+
+## Takes the left hand's grip on the magazine from the reload clip and moves it
+## to our magazine. `f`, `u` and `r` are the rig gun's axes.
+func _plan_magazine_reload(stats: Dictionary, f: Vector3, u: Vector3, r: Vector3) -> void:
+	var foot: Vector3 = _rig["magazine_foot"]
+	var rig_foot := _mount.transform.affine_inverse() * (f * foot.x + u * foot.y + r * foot.z)
+	var to_ours := (stats["magazine_foot"] as Vector3) - rig_foot + Vector3(0, -0.015, 0)  # nearer the foot: ours is shorter
+	var held_fingers := _finger_pose(hold.left)
+	_anim.play(_anims["reload_magazine"])
+	_anim.seek(_rig["magazine_grip_time"], true)
+	var grip := (_skel.get_bone_global_pose(_weapon_bone) * _mount.transform).affine_inverse() \
+			* _skel.get_bone_global_pose(hold.left["hand"])
+	grip = Transform3D(grip.basis.orthonormalized(), grip.origin + to_ours)
+	var grip_fingers := _finger_pose(hold.left)
+	var straight := {}
+	for bone in grip_fingers:
+		straight[bone] = _skel.get_bone_rest(bone).basis.get_rotation_quaternion()
+	var top: Vector3 = (stats["magazine_foot"] as Vector3) + Vector3(0, 0.15, 0)
+	_magazine_reload = MagazineReload.new(hold.left_held(), held_fingers, grip, grip_fingers,
+			HandPath.blend(grip_fingers, straight, 0.6), top)
+	_anim.play(_anims["idle"])
+	_anim.seek(0.0, true)
 
 
 ## Slides our weapon's bolt and magazine the way the clip moves the rig's own.
@@ -436,7 +449,9 @@ func _move_parts(delta: float) -> void:
 			_slide = maxf(back, _slide) if _locked_back else back
 		elif _locked_back:
 			_slide = 1.0
-		elif _phases.is_empty() or _phases[0][0] == "rest":
+		elif _clip_reloading and _reload_at < _clip_reload.events[-1][0]:
+			_slide = _clip_reload.bolt_back
+		else:
 			_slide = move_toward(_slide, 0.0, delta / 0.05)
 		_rod.position.z = _slide * _slide_travel
 		# The bolt would come out behind the receiver, so it also gets shorter
@@ -449,13 +464,12 @@ func _move_parts(delta: float) -> void:
 		var at := from_weapon_bone * _skel.get_bone_global_pose(_bolt_bone)
 		var back := (_bolt_rest.origin - at.origin).dot((_rig["forward"] as Vector3).normalized())
 		var turn := _bolt_rest.basis.get_rotation_quaternion().angle_to(at.basis.get_rotation_quaternion())
-		var basis := Basis(Vector3.BACK, turn)
-		_bolt.transform = Transform3D(basis, _bolt_axis - basis * _bolt_axis + Vector3(0, 0, back))
-	if _magazine:
-		var moved := from_weapon_bone * _skel.get_bone_global_pose(_magazine_bone) * _magazine_rest.affine_inverse()
-		moved = _mount.transform.affine_inverse() * moved * _mount.transform
-		var shift := Transform3D(Basis.IDENTITY, _magazine_shift)
-		_magazine.transform = shift * moved * shift.affine_inverse()
+		if _clip_reloading or _cycling:
+			turn = _clip_reload.bolt_turn * deg_to_rad(BOLT_TURN)
+			back = _clip_reload.bolt_back * float(_rig["bolt_travel"])
+		_bolt.transform = _bolt_pose(turn, back)
+	if _magazine and _magazine_reloading:
+		_magazine.transform = _magazine_reload.magazine
 
 
 # --- moving parts of the weapon models -----------------------------------------
@@ -476,12 +490,12 @@ func _split_moving_parts(weapon: Node3D, stats: Dictionary) -> void:
 		_anim.seek(LedHand.CLIP_TIME, true)
 		# Thumb behind the handle, fingers in front of it.
 		_on_handle = LedHand.fit(_skel, hold.right, _skel.get_bone_global_pose(_weapon_bone) * _mount.transform,
-				HANDLE_TURN, Vector3.ZERO, 0.5, HANDLE_TIPS)
+				HANDLE_HAND, Vector3.ZERO, 0.5, HANDLE_TIPS)
 	if stats.has("clip_rounds"):
 		_clip_reload = ClipReload.new()
 		weapon.add_child(_clip_reload)
 		_clip_reload.setup(stats, _skel, hold.right,
-				_skel.get_bone_global_pose(_weapon_bone) * _mount.transform)
+				_skel.get_bone_global_pose(_weapon_bone) * _mount.transform, _on_handle, _handle_at)
 		_anim.play(_anims["idle"])
 		_anim.seek(0.0, true)
 

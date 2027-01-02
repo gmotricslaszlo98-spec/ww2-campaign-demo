@@ -7,7 +7,7 @@ config_version=5
 
 config/name="WW2 Campaign Demo"
 config/description="A level-based WW2 story shooter (demo)."
-config/version="0.2.2 (step 2c)"
+config/version="0.2.3 (step 2d)"
 run/main_scene="res://scenes/levels/test_range.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 

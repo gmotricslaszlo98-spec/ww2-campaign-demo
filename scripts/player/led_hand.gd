@@ -12,11 +12,12 @@ var fingers := {}  # bone -> rotation
 
 
 ## The skeleton must be showing the fire clip at CLIP_TIME; `weapon` is the
-## weapon pivot in skeleton space. The hand is turned by `turn` (degrees) from
-## there and moved so that `grip`, a point on the held thing, is at its thumb tip
+## weapon pivot in skeleton space. The hand is turned so that its fingers point
+## along `facing`[0] and the index finger's side faces `facing`[1] (weapon
+## space), and moved so that `grip`, a point on the held thing, is at its thumb tip
 ## (`between` = 0) or toward its index finger's tip (1). Then the fingertips go
 ## to `tips` (index, middle, ring, little, thumb; relative to the thing).
-static func fit(skel: Skeleton3D, arm: Dictionary, weapon: Transform3D, turn: Vector3, grip: Vector3,
+static func fit(skel: Skeleton3D, arm: Dictionary, weapon: Transform3D, facing: Array, grip: Vector3,
 		between: float, tips: Array) -> LedHand:
 	var chains: Array = arm["fingers"].duplicate(true)
 	chains[4].push_front(arm["palm"][-1])  # the thumb also moves at its base
@@ -30,7 +31,9 @@ static func fit(skel: Skeleton3D, arm: Dictionary, weapon: Transform3D, turn: Ve
 	var thumb := to_weapon * skel.get_bone_global_pose(ends[4]).origin
 	var index := to_weapon * skel.get_bone_global_pose(ends[0]).origin
 	var pivot := thumb.lerp(index, between)
-	var basis := Basis.from_euler(turn * (PI / 180.0))
+	var knuckles: Array = arm["knuckles"]  # index .. little, in hand space
+	var own := frame((knuckles[1] + knuckles[2]) / 2.0, knuckles[0] - knuckles[3])
+	var basis := frame(facing[0], facing[1]) * own.inverse() * h.basis.orthonormalized().inverse()
 	h = Transform3D(basis * h.basis, pivot + basis * (h.origin - pivot))
 	var thing := Transform3D(Basis.IDENTITY, pivot - grip)
 	skel.set_bone_global_pose(arm["hand"], weapon * h)
@@ -45,6 +48,13 @@ static func fit(skel: Skeleton3D, arm: Dictionary, weapon: Transform3D, turn: Ve
 	for bone in before:
 		skel.set_bone_pose(bone, before[bone])
 	return out
+
+
+## Right-handed frame with X along `along` and Z near `index_side`.
+static func frame(along: Vector3, index_side: Vector3) -> Basis:
+	var x := along.normalized()
+	var y := index_side.cross(x).normalized()
+	return Basis(x, y, x.cross(y))
 
 
 ## Bends a finger until its tip is at `target` (skeleton space).

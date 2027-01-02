@@ -6,9 +6,9 @@ extends SkeletonModifier3D
 ##    suit a straight stock or a pistol grip;
 ##  - the left hand, a fist around a vertical grip in the clips, is laid palm
 ##    up under the fore-end with the fingers wrapping up the far side;
-##  - when a clip takes the left hand to the magazine, the hand follows the clip,
-##    shifted to where our weapon has its magazine; the right hand is led to our
-##    bolt handle and cartridge clip instead of the rig gun's;
+##  - while reloading, either hand is led along its own path instead
+##    (clip_reload.gd, magazine_reload.gd), with the elbow where it lets the
+##    wrist stay straightest;
 ##  - the shoulders drop while aiming so the sleeves stay out of the sights.
 ## hand_contact_modifier.gd then settles the fingers on the surface.
 
@@ -22,28 +22,36 @@ var right: Dictionary
 var hold_stats: Dictionary
 ## 0 from the hip, 1 aiming.
 var aim := 0.0
-## 1 while that hand holds the weapon, 0 when a clip has moved it away.
+## 1 while that hand holds the weapon, 0 when it has been moved away.
 var left_hold := 1.0
 var right_hold := 1.0
-## Set by the view model while a clip takes the left hand to the magazine:
-## 1 = fully off the fore-end. The hand is then moved by `left_shift` (weapon
-## space), from the rig gun's magazine to ours.
-var left_away := 0.0
-var left_shift := Vector3.ZERO
-## Set by the view model while it leads the right hand to the bolt handle or a
-## cartridge clip: where the hand goes (weapon space), its fingers' rotations by
-## bone, and how much that counts over the clip being played.
+## Set by the view model while it leads a hand: where the hand goes (weapon
+## space), its fingers' rotations by bone, and how much that counts over holding
+## the weapon or the clip being played.
+var left_led := Transform3D.IDENTITY
+var left_led_weight := 0.0
+var left_fingers := {}
 var right_led := Transform3D.IDENTITY
 var right_led_weight := 0.0
+## The same for elbow and shoulder, which take longer to get there.
+var left_arm_weight := 0.0
+var right_arm_weight := 0.0
 var right_fingers := {}
+## The right hand keeps its grip whatever the clip does with it: the bones of
+## that arm to hold still (bone -> weapon space, shoulder first) and its fingers.
+var right_kept := {}
+var right_kept_fingers := {}
 
-## Where the right elbow points while led: down and out, clear of the view.
-const LED_ELBOW := Vector3(0.7, -1.0, 0.1)
+## Where the elbows point while led, if the wrist doesn't ask for more: down and
+## out, clear of the view (mirrored for the left).
+const LED_ELBOW := Vector3(0.8, -1.0, 0.2)
 ## How far the shoulders move while aiming, in weapon space (metres).
 const AIM_SHOULDER_LEFT := Vector3(-0.08, -0.24, 0.0)
 const AIM_SHOULDER_RIGHT := Vector3(0.10, -0.32, 0.04)
-## And the left one while that hand changes the magazine.
-const MAGAZINE_SHOULDER := Vector3(-0.03, -0.13, 0.04)
+## And while that hand is led.
+const LED_SHOULDER_LEFT := Vector3(-0.03, -0.13, 0.04)
+const LED_SHOULDER_RIGHT := Vector3(0.10, -0.13, 0.08)
+const LED_AIM_DROP := Vector3(0.0, -0.19, 0.0)  # lower still while aiming
 ## Palm skin to the middle of the hand (metres).
 const PALM_THICKNESS := 0.024
 
@@ -53,15 +61,25 @@ func _process_modification() -> void:
 	if sk == null or weapon_bone < 0:
 		return
 	var weapon := sk.get_bone_global_pose(weapon_bone) * mount
-	left_hold = 1.0 - left_away
-	right_hold = _holding(sk, weapon, right, 0.015, 0.06)
-	var grip := right_hold
-	_place(sk, weapon, right, _right_target(sk, weapon, grip), AIM_SHOULDER_RIGHT * aim)
-	if right_led_weight > 0.0:
-		for bone in right_fingers:
-			sk.set_bone_pose_rotation(bone, sk.get_bone_pose_rotation(bone).slerp(right_fingers[bone], right_led_weight))
+	for bone in right_kept:
+		sk.set_bone_global_pose(bone, weapon * right_kept[bone])
+	for bone in right_kept_fingers:
+		sk.set_bone_pose_rotation(bone, right_kept_fingers[bone])
+	var grip := _holding(sk, weapon, right, 0.015, 0.06)
+	_place(sk, weapon, right, _right_target(sk, weapon, grip), AIM_SHOULDER_RIGHT * aim * (1.0 - right_arm_weight) \
+			+ (LED_SHOULDER_RIGHT + LED_AIM_DROP * aim) * right_arm_weight, right_arm_weight)
+	_bend_fingers(sk, right_fingers, right_led_weight)
 	right_hold = grip * (1.0 - right_led_weight)
-	_place(sk, weapon, left, _left_target(sk, weapon), AIM_SHOULDER_LEFT * aim + MAGAZINE_SHOULDER * left_away)
+	_place(sk, weapon, left, weapon * left_held().interpolate_with(left_led, left_led_weight), \
+			AIM_SHOULDER_LEFT * aim + LED_SHOULDER_LEFT * left_arm_weight, left_arm_weight)
+	_bend_fingers(sk, left_fingers, left_led_weight)
+	left_hold = 1.0 - left_led_weight
+
+
+func _bend_fingers(sk: Skeleton3D, fingers: Dictionary, weight: float) -> void:
+	if weight > 0.0:
+		for bone in fingers:
+			sk.set_bone_pose_rotation(bone, sk.get_bone_pose_rotation(bone).slerp(fingers[bone], weight))
 
 
 func _holding(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, near: float, far: float) -> float:
@@ -71,41 +89,33 @@ func _holding(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, near: float,
 
 func _right_target(sk: Skeleton3D, weapon: Transform3D, grip: float) -> Transform3D:
 	var h := weapon.affine_inverse() * sk.get_bone_global_pose(right["hand"])
+	return weapon * h.interpolate_with(right_held(h), grip).interpolate_with(right_led, right_led_weight)
+
+
+## The right hand holding our weapon, in weapon space. `h` is how the clip has it.
+func right_held(h: Transform3D) -> Transform3D:
 	var trigger: Vector3 = hold_stats["trigger"]
 	var turn := Basis(Vector3.RIGHT, deg_to_rad(hold_stats["right_pitch"]))
-	var held := Transform3D(turn * h.basis, trigger + turn * (h.origin - trigger) + (hold_stats["right_shift"] as Vector3))
-	return weapon * h.interpolate_with(held, grip).interpolate_with(right_led, right_led_weight)
+	return Transform3D(turn * h.basis, trigger + turn * (h.origin - trigger) + (hold_stats["right_shift"] as Vector3))
 
 
-func _left_target(sk: Skeleton3D, weapon: Transform3D) -> Transform3D:
-	var h := weapon.affine_inverse() * sk.get_bone_global_pose(left["hand"])
-	var away := Transform3D(h.basis, h.origin + left_shift)
-	if left_hold <= 0.0:
-		return weapon * away
+## The left hand under the fore-end, in weapon space: palm up, fingers across
+## to the right and forward.
+func left_held() -> Transform3D:
 	# The hand's own axes: wrist to knuckles, little finger to index, palm.
 	var knuckles: Array = left["knuckles"]  # index .. little, in hand space
 	var middle: Vector3 = (knuckles[1] + knuckles[2]) / 2.0
-	var own := _frame(middle, knuckles[0] - knuckles[3])
-	# Under the fore-end: palm up, fingers across to the right and forward.
+	var own := LedHand.frame(middle, knuckles[0] - knuckles[3])
 	var across := deg_to_rad(hold_stats["support_yaw"])
 	var fingers := Vector3(cos(across), 0.0, -sin(across))
 	var toward_index := Vector3(-sin(across), 0.0, -cos(across))
 	var tilt := Basis(Vector3.FORWARD, deg_to_rad(hold_stats["support_roll"]))
-	var wanted := _frame(tilt * fingers, tilt * toward_index)
-	var basis := wanted * own.inverse()
+	var basis := LedHand.frame(tilt * fingers, tilt * toward_index) * own.inverse()
 	var palm := (hold_stats["support"] as Vector3) + tilt * Vector3(0, -PALM_THICKNESS, 0)
-	var held := Transform3D(basis, palm - basis * (middle * 0.72))
-	return weapon * away.interpolate_with(held, left_hold)
+	return Transform3D(basis, palm - basis * (middle * 0.72))
 
 
-## Right-handed frame with X along `fingers` and Z near `index_side`.
-func _frame(fingers: Vector3, index_side: Vector3) -> Basis:
-	var x := fingers.normalized()
-	var y := index_side.cross(x).normalized()
-	return Basis(x, y, x.cross(y))
-
-
-func _place(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, target: Transform3D, shoulder: Vector3) -> void:
+func _place(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, target: Transform3D, shoulder: Vector3, led: float) -> void:
 	var before := sk.get_bone_global_pose(arm["hand"])
 	if shoulder != Vector3.ZERO:
 		var g := sk.get_bone_global_pose(arm["upper"])
@@ -113,10 +123,46 @@ func _place(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, target: Transf
 		sk.set_bone_global_pose(arm["upper"], g)
 	sk.set_bone_global_pose(arm["hand"], target)
 	var elbow := Vector3.ZERO
-	if arm == right and right_led_weight > 0.0:
-		elbow = weapon.basis.orthonormalized() * LED_ELBOW.normalized() * right_led_weight
+	if led > 0.0:
+		# Out of reach, below the view: the shoulder goes along.
+		var g := sk.get_bone_global_pose(arm["upper"])
+		var fore := sk.get_bone_global_pose(arm["fore"]).origin
+		var most := (g.origin.distance_to(fore) + fore.distance_to(sk.get_bone_global_pose(arm["wrist_end"]).origin)) * 0.97
+		var far := target.origin - g.origin
+		if far.length() > most:
+			g.origin += far * (1.0 - most / far.length()) * led
+			sk.set_bone_global_pose(arm["upper"], g)
+		elbow = _easy_elbow(sk, weapon, arm, target) * led
 	reach(sk, arm, target.origin, elbow)
 	_twist_forearm(sk, arm, target.basis, before.basis)
+
+
+## The direction (skeleton space) to draw the elbow in so the wrist bends least,
+## without lifting the elbow into view.
+func _easy_elbow(sk: Skeleton3D, weapon: Transform3D, arm: Dictionary, target: Transform3D) -> Vector3:
+	var like := LED_ELBOW.normalized()
+	if arm == left:
+		like.x = -like.x
+	like = weapon.basis.orthonormalized() * like
+	var s := sk.get_bone_global_pose(arm["upper"]).origin
+	var a := s.distance_to(sk.get_bone_global_pose(arm["fore"]).origin)
+	var b := sk.get_bone_global_pose(arm["fore"]).origin.distance_to(sk.get_bone_global_pose(arm["wrist_end"]).origin)
+	var to_t := target.origin - s
+	var d := clampf(to_t.length(), absf(a - b) + 0.001, a + b - 0.001)
+	var t_dir := to_t.normalized()
+	var along := (a * a + d * d - b * b) / (2.0 * d)
+	var out := sqrt(maxf(a * a - along * along, 0.0))
+	var start := (like - t_dir * like.dot(t_dir)).normalized()
+	var knuckles: Array = arm["knuckles"]
+	var hand_dir: Vector3 = (target.basis * ((knuckles[1] + knuckles[2]) / 2.0)).normalized()
+	# A weighted mean of the directions around, so the elbow never jumps.
+	var sum := Vector3.ZERO
+	for i in range(-8, 9):
+		var angle := i * deg_to_rad(12.0)
+		var side := start.rotated(t_dir, angle)
+		var bend := (t_dir * (d - along) - side * out).angle_to(hand_dir)
+		sum += side * exp(-4.0 * bend * bend - 0.6 * angle * angle)
+	return sum.normalized()
 
 
 ## Bends upper arm and forearm so the wrist lands on `target`, keeping the
