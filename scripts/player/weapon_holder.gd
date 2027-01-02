@@ -42,6 +42,7 @@ const NUDGES := {
 	"mag_out": [Vector3(0.0, -0.22, 0.0), Vector3(-26.0, 8.0, 14.0)],
 	"mag_in": [Vector3(0.0, 0.34, 0.0), Vector3(40.0, -8.0, -18.0)],
 }
+const COCKING_POSE_RIGHT := [Vector3(-0.08, -0.01, -0.14), Vector3(6.0, 8.0, 16.0)]
 const COCKING_POSE := [Vector3(0.03, -0.03, -0.12), Vector3(-4.0, -4.0, -8.0)]
 const CLIP_RELOAD_POSE := [Vector3(-0.08, -0.01, -0.12), Vector3(9.0, 7.0, 14.0)]
 
@@ -435,6 +436,8 @@ func _place_view(delta: float) -> void:
 	turn += CLIP_RELOAD_POSE[1] * opened
 	move += COCKING_POSE[0] * view.hold.left_cocking
 	turn += COCKING_POSE[1] * view.hold.left_cocking
+	move += COCKING_POSE_RIGHT[0] * view.hold.right_cocking
+	turn += COCKING_POSE_RIGHT[1] * view.hold.right_cocking
 
 	var lowered := _lowered()
 	move += LOWERED_POSE[0] * lowered

@@ -53,7 +53,7 @@ const STATS := {
 		"weight": 1.0,
 		"aim_time": 0.30, "aim_fov": 52.0,
 		"equip_time": 0.55,
-		"reload": "clip", "reload_time": 2.6, "clip_rounds": Vector2i(2, 4),
+		"reload": "clip", "reload_time": 2.9, "clip_rounds": Vector2i(2, 4),
 		"empty_sound": "garand_ping",
 		"rear_sight": Vector3(-0.0069, 0.096, -0.085),
 		"front_sight": Vector3(-0.0069, 0.096, -0.788),
@@ -91,6 +91,9 @@ const STATS := {
 		"breech": Vector3(0.014, 0.080, -0.22),
 		"flash": 0.75,
 		"magazine_parts": ["mag_M1A1_Thompson_0"],
+		# Like the MP 40, with the handle on the right. The model has it drawn back.
+		"open_bolt": ["bolt_M1A1_Thompson_0"], "open_bolt_travel": 0.08, "open_bolt_modelled": 1.0,
+		"cocking_hand": "right", "cocking_handle": Vector3(0.0210, 0.0815, -0.2445),
 		"magazine_foot": Vector3(-0.003, -0.116, -0.284),
 	},
 	"mp40": {
@@ -119,7 +122,7 @@ const STATS := {
 		# It fires from an open bolt: back when ready, forward when empty, and
 		# then drawn back by the handle on the left.
 		"open_bolt": ["defaultMaterial2"], "open_bolt_travel": 0.12,
-		"cocking_handle": Vector3(-0.0235, 0.109, -0.2935),
+		"cocking_hand": "left", "cocking_handle": Vector3(-0.0235, 0.109, -0.2935),
 		"magazine_foot": Vector3(-0.001, -0.135, -0.361),
 	},
 }

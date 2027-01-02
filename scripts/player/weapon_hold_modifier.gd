@@ -36,8 +36,9 @@ var right_led_weight := 0.0
 ## The same for elbow and shoulder, which take longer to get there.
 var left_arm_weight := 0.0
 var right_arm_weight := 0.0
-## 1 while the left hand works a cocking handle, which needs the arm lower.
+## 1 while that hand works a cocking handle, which needs the arm lower.
 var left_cocking := 0.0
+var right_cocking := 0.0
 var right_fingers := {}
 ## The right hand keeps its grip whatever the clip does with it: the bones of
 ## that arm to hold still (bone -> weapon space, shoulder first) and its fingers.
@@ -70,7 +71,8 @@ func _process_modification() -> void:
 		sk.set_bone_pose_rotation(bone, right_kept_fingers[bone])
 	var grip := _holding(sk, weapon, right, 0.015, 0.06)
 	_place(sk, weapon, right, _right_target(sk, weapon, grip), AIM_SHOULDER_RIGHT * aim * (1.0 - right_arm_weight) \
-			+ (LED_SHOULDER_RIGHT + LED_AIM_DROP * aim) * right_arm_weight, right_arm_weight)
+			+ (LED_SHOULDER_RIGHT + LED_AIM_DROP * aim) * right_arm_weight \
+			+ COCKING_SHOULDER * right_cocking, right_arm_weight)
 	_bend_fingers(sk, right_fingers, right_led_weight)
 	right_hold = grip * (1.0 - right_led_weight)
 	_place(sk, weapon, left, weapon * left_held().interpolate_with(left_led, left_led_weight), \

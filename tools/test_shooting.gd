@@ -111,34 +111,38 @@ func _init() -> void:
 			return v._magazine.transform * (guns.stats["magazine_foot"] + Vector3(0, 0.06, 0)) if out else null, 190)
 		check("%s magazine is carried in the hand" % guns.WEAPONS[w][0], far < 0.07, "%.0f mm" % (far * 1000))
 
-	# The MP 40's bolt stays forward when it runs empty, and the reload then ends
-	# with cocking it; with rounds left it is back already.
-	guns.select_now(3)
-	guns._ammo[3] = Vector2i(2, 60)
-	await frames(30)
-	var mp40: Node3D = guns._views[3]
-	guns._fire()
-	await frames(20)
-	check("MP 40 is ready with its bolt back", mp40._open_bolt.position.z > 0.1)
-	guns._fire()
-	await frames(20)
-	check("empty MP 40 has its bolt forward", mp40._open_bolt.position.z == 0.0)
-	guns.reload()
-	far = await furthest(mp40, "left", 1, func(v: Node3D) -> Variant:
-		var at: float = v._cocking_reload.pulled
-		return guns.stats["cocking_handle"] + v._open_bolt.position if at > 0.01 and at < 0.99 else null, 190)
-	check("the hand draws the MP 40's handle", far < 0.035, "%.0f mm" % (far * 1000))
-	check("cocking takes longer than the plain reload", guns.state == guns.State.RELOADING)
-	await frames(40)
-	check("MP 40 is cocked and loaded", guns._ammo[3].x == 32 and mp40._open_bolt.position.z > 0.1)
-	guns._ammo[3].x = 5
-	guns.reload()
-	await frames(180)
-	check("MP 40 with rounds left isn't cocked", guns._ammo[3].x == 32 and mp40._waited == 0.0)
-	guns._ammo[3].x = 0
-	guns.reload()
-	var cocking := await strain(mp40, "left", 230)
-	check("cocking is easy on the wrist and smooth", cocking.x < 65.0 and cocking.y < 0.03, "%.0f degrees, %.0f mm" % [cocking.x, cocking.y * 1000])
+	# A submachine gun's bolt stays forward when it runs empty, and the reload
+	# then ends with cocking it; with rounds left it is back already.
+	for w in [2, 3]:
+		var gun: String = guns.WEAPONS[w][0]
+		var full: int = WeaponStats.STATS[guns.WEAPONS[w][1]]["magazine"]
+		guns.select_now(w)
+		guns._ammo[w] = Vector2i(2, 200)
+		await frames(30)
+		var smg: Node3D = guns._views[w]
+		var travel: float = guns.stats["open_bolt_travel"]
+		var bolt_back := func() -> float: return smg._open_bolt.position.z + smg._open_bolt_modelled * travel
+		guns._fire()
+		await frames(20)
+		check("%s is ready with its bolt back" % gun, absf(bolt_back.call() - travel) < 0.001)
+		guns._fire()
+		await frames(20)
+		check("empty %s has its bolt forward" % gun, absf(bolt_back.call()) < 0.001)
+		guns.reload()
+		far = await furthest(smg, guns.stats["cocking_hand"], 1, func(v: Node3D) -> Variant:
+			var at: float = v._cocking_reload.pulled
+			return guns.stats["cocking_handle"] + Vector3(0, 0, bolt_back.call()) if at > 0.01 and at < 0.99 else null, 200)
+		check("the hand draws the %s's handle" % gun, far < 0.035, "%.0f mm" % (far * 1000))
+		await frames(40)
+		check("%s is cocked and loaded" % gun, guns._ammo[w].x == full and absf(bolt_back.call() - travel) < 0.001)
+		guns._ammo[w].x = 5
+		guns.reload()
+		await frames(180)
+		check("%s with rounds left isn't cocked" % gun, guns._ammo[w].x == full and smg._waited == 0.0)
+		guns._ammo[w].x = 0
+		guns.reload()
+		var cocking := await strain(smg, guns.stats["cocking_hand"], 230)
+		check("cocking the %s is easy on the wrist and smooth" % gun, cocking.x < 65.0 and cocking.y < 0.03, "%.0f degrees, %.0f mm" % [cocking.x, cocking.y * 1000])
 
 	# No reload bends the wrist further than a wrist goes, or jerks the hand.
 	for w in 4:

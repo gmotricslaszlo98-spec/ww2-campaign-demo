@@ -25,18 +25,29 @@ const BACK := 3.28          # holding the fore-end again
 const BELOW_FORE_END := Vector3(-0.020, -0.050, 0.020)
 const BESIDE_MAGAZINE := Vector3(-0.045, -0.012, -0.015)
 ## An empty gun whose bolt went forward must be cocked: the same hand then draws
-## the handle back. The gun waits for it, from OFF_MAGAZINE on, PULL_TIME long.
+## the handle back. The gun waits PULL_TIME for it.
 const PULL_TIME := 0.74
 const ON_HANDLE := 3.04
 const PULL := [3.08, 3.27]   # the handle moves between these
 const OFF_HANDLE := 3.31
 const BESIDE_HANDLE := Vector3(-0.045, -0.015, 0.0)
+## With the handle on the right, the left hand goes back to the fore-end first
+## and the gun down, where its right side shows. Then the right hand leaves the
+## grip and does the same, this much later.
+const RIGHT_LATER := 0.32
+const RIGHT_LEAVES := 3.04
+const RIGHT_BACK := 4.06
+const BESIDE_GRIP := Vector3(0.045, 0.010, -0.010)
 
 var hand := Transform3D.IDENTITY      # where the left hand is now
 var fingers := {}                     # and its finger rotations by bone
 var magazine := Transform3D.IDENTITY  # where the magazine is, from its seat
 var pulled := 0.0                     # how far the handle is drawn back, 0 to 1
 var cocking := 0.0                    # how far that is under way, 0 to 1
+var right_hand := Transform3D.IDENTITY  # the right hand, if that one cocks
+var right_fingers := {}
+var later := 0.0                      # than the times above, for the handle
+var waits_from := OFF_MAGAZINE        # when the gun starts waiting for it
 var back := BACK                      # when the hand is back on the fore-end
 
 var _path := HandPath.new()
@@ -44,15 +55,17 @@ var _grip: Transform3D
 var _on_handle: LedHand
 var _handle := Vector3.ZERO
 var _travel := Vector3.ZERO
+var _right_path: HandPath
 
 
 ## `held` and `held_fingers` are the hand on the fore-end, `grip` and
 ## `grip_fingers` on the seated magazine, whose top end is at `top`. With
-## `on_handle`, the hand fitted to the cocking handle, it also draws that from
-## `handle` back by `travel` metres.
+## `on_handle`, a hand fitted to the cocking handle, that is drawn from `handle`
+## back by `travel` metres: by the left hand, or by the right one if its grip on
+## the gun is given as `right` ([hand, fingers, open fingers]).
 func _init(held: Transform3D, held_fingers: Dictionary, grip: Transform3D, grip_fingers: Dictionary,
 		open_fingers: Dictionary, top: Vector3, on_handle: LedHand = null,
-		handle := Vector3.ZERO, travel := 0.0) -> void:
+		handle := Vector3.ZERO, travel := 0.0, right := []) -> void:
 	_grip = grip
 	_path.add(0.0, held, held_fingers, true)
 	_path.add(0.15, _between(held, grip, 0.3, BELOW_FORE_END), open_fingers)
@@ -67,6 +80,18 @@ func _init(held: Transform3D, held_fingers: Dictionary, grip: Transform3D, grip_
 		_on_handle = on_handle
 		_handle = handle
 		_travel = Vector3(0, 0, travel)
+	if on_handle and not right.is_empty():
+		later = RIGHT_LATER
+		waits_from = BACK
+		_right_path = HandPath.new()
+		_right_path.add(RIGHT_LEAVES, right[0], right[1], true)
+		_right_path.add(RIGHT_LEAVES + 0.11, _off(right[0], BESIDE_GRIP), right[2])
+		_right_path.add(ON_HANDLE + later, _at_handle(0.0), on_handle.fingers, true)
+		_right_path.add(OFF_HANDLE + later, _at_handle(1.0), on_handle.fingers, true)
+		_right_path.add(OFF_HANDLE + later + 0.13, _off(_at_handle(1.0), BESIDE_HANDLE * Vector3(-1, 1, 1)), right[2])
+		_right_path.add(RIGHT_BACK - 0.14, _off(right[0], BESIDE_GRIP), right[2])
+		_right_path.add(RIGHT_BACK, right[0], right[1], true)
+	elif on_handle:
 		back += PULL_TIME
 		_path.add(ON_HANDLE - 0.11, _off(_at_handle(0.0), BESIDE_HANDLE), open_fingers)
 		_path.add(ON_HANDLE, _at_handle(0.0), on_handle.fingers, true)
@@ -81,11 +106,20 @@ func step(now: float) -> void:
 	fingers = _path.fingers_at(now)
 	var carried: bool = now > WAY[0][0] and now < WAY[-1][0]
 	if _on_handle:
-		cocking = smoothstep(OFF_MAGAZINE - 0.1, ON_HANDLE, now) * (1.0 - smoothstep(OFF_HANDLE, back - 0.1, now))
-		pulled = smoothstep(PULL[0], PULL[1], now)
-		if now >= ON_HANDLE and now < OFF_HANDLE:
+		var done := RIGHT_BACK if _right_path else back
+		cocking = smoothstep(OFF_MAGAZINE - 0.1 + later, ON_HANDLE + later, now) * (1.0 - smoothstep(OFF_HANDLE + later, done - 0.1, now))
+		pulled = smoothstep(PULL[0], PULL[1], now - later)
+		var on_it := now >= ON_HANDLE + later and now < OFF_HANDLE + later
+		if _right_path:
+			right_hand = _at_handle(pulled) if on_it else _right_path.pose_at(now)
+			right_fingers = _right_path.fingers_at(now)
+		elif on_it:
 			hand = _at_handle(pulled)
 	magazine = hand * _grip.affine_inverse() if carried else Transform3D.IDENTITY
+
+
+func cocks_right() -> bool:
+	return _right_path != null
 
 
 func _at_handle(share: float) -> Transform3D:

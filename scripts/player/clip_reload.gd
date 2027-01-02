@@ -33,15 +33,16 @@ const BOLT_ACTION := {
 	"handle": 0.34, "opened": 0.68, "pouch": 1.10, "picked": 1.18, "way": 1.38, "above": 1.58,
 	"guide": 1.74, "press": 1.84, "pressed": 2.10, "lifted": 2.24, "handle2": 2.42, "closed": 2.72, "end": 3.14,
 }
-## Self-loading rifles shut their own bolt.
+## Self-loading rifles keep their bolt open for the clip; the hand then knocks it
+## shut by the handle.
 const SELF_LOADING := {
 	"handle": 0.34, "opened": 0.60, "pouch": 1.00, "picked": 1.08, "way": 1.28, "above": 1.46,
-	"guide": 1.62, "press": 1.70, "pressed": 1.98, "lifted": 2.10, "end": 2.56,
+	"guide": 1.62, "press": 1.70, "pressed": 1.98, "lifted": 2.10, "handle2": 2.26, "closed": 2.44, "end": 2.86,
 }
 ## And stand open already when empty.
 const SELF_LOADING_OPEN := {
 	"pouch": 0.50, "picked": 0.58, "way": 0.78, "above": 0.96,
-	"guide": 1.12, "press": 1.20, "pressed": 1.48, "lifted": 1.60, "end": 2.06,
+	"guide": 1.12, "press": 1.20, "pressed": 1.48, "lifted": 1.60, "handle2": 1.76, "closed": 1.94, "end": 2.36,
 }
 
 ## Only working the bolt, after a shot.
@@ -105,10 +106,7 @@ func start(grip: Transform3D, grip_fingers: Dictionary, bolt_is_open: bool) -> v
 		events.append([_when["opened"] - 0.03, "bolt_open"])
 	events.append([_when["guide"] - 0.02, "clip_set"])
 	events.append([_when["press"] + 0.08, "round_in"])
-	if _when.has("handle2"):
-		events.append([_when["closed"] - 0.12, "bolt_close"])
-	else:
-		events.append([_when["pressed"] + 0.05, "bolt_close"])
+	events.append([_when["closed"] - 0.12, "bolt_close"])
 
 
 ## The same for working the bolt after a shot.
@@ -141,17 +139,16 @@ func _plan(grip: Transform3D, grip_fingers: Dictionary) -> void:
 		_path.add(_when["press"], _pressed_hand(1.0, 0.0), _pressing.fingers, true)
 		_path.add(_when["pressed"], _pressed_hand(1.0, 1.0), _pressing.fingers, true)
 		_path.add(_when["lifted"], _off(_pressed_hand(1.0, 1.0), OFF_CLIP), open)
-	if _when.has("handle2"):
-		_path.add(_when["handle2"], _at_handle(1.0, 1.0), _on_handle.fingers, true)
-		_path.add(_when["closed"], _at_handle(0.0, 0.0), _on_handle.fingers, true)
-		_path.add(_when["closed"] + 0.12, _off(_at_handle(0.0, 0.0), OFF_HANDLE), open)
+	_path.add(_when["handle2"], _at_handle(1.0, 1.0), _on_handle.fingers, true)
+	_path.add(_when["closed"], _at_handle(0.0, 0.0), _on_handle.fingers, true)
+	_path.add(_when["closed"] + 0.12, _off(_at_handle(0.0, 0.0), OFF_HANDLE), open)
 	_path.add(length - 0.13, _off(grip, OFF_GRIP if _when.has("pouch") else BELOW_GRIP), HandPath.blend(grip_fingers, open, 0.6))
 	_path.add(length, grip, grip_fingers, true)
 
 
 ## True once only the hand still has to go back to the grip.
 func is_settling(now: float) -> bool:
-	return now > _when["closed" if _when.has("closed") else "pressed"] + 0.06
+	return now > _when["closed"] + 0.06
 
 
 ## Moves everything to `now` seconds into the reload.
@@ -163,13 +160,11 @@ func step(now: float) -> void:
 	if _when.has("handle") and now >= _when["handle"]:
 		bolt_turn = _share(now, "handle", "opened", 0.05, 0.50)
 		bolt_back = _share(now, "handle", "opened", 0.36, 0.97)
-	if _when.has("handle2") and now >= _when["handle2"]:
+	if now >= _when["handle2"]:
 		bolt_back = 1.0 - _share(now, "handle2", "closed", 0.03, 0.62)
 		bolt_turn = 1.0 - _share(now, "handle2", "closed", 0.52, 0.95)
 	if _during(now, "handle", "opened") or _during(now, "handle2", "closed"):
 		hand = _at_handle(bolt_turn, bolt_back)
-	if _en_bloc and not _when.has("handle"):
-		bolt_back = 1.0
 
 	visible = _when.has("pouch") and now >= _when["picked"]
 	if not _when.has("pouch"):
@@ -191,7 +186,7 @@ func step(now: float) -> void:
 	_cartridges.position.y = -sunk
 	if _en_bloc:
 		_strip.position.y = -sunk
-		visible = visible and now < _when["pressed"] + 0.05
+		visible = visible and (now < _when["pressed"] or bolt_back > 0.5)
 	elif now > _when["pressed"]:
 		# The thumb flicks the empty strip out to the right.
 		var t: float = now - _when["pressed"]
