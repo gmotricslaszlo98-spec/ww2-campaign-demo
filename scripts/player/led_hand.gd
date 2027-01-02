@@ -1,6 +1,6 @@
 class_name LedHand
 extends RefCounted
-## A right hand fitted to something it holds: where the hand is, seen from that
+## A hand fitted to something it holds: where the hand is, seen from that
 ## thing, and how its fingers are bent so the tips rest on it.
 
 const FINGER_RADIUS := 0.008
@@ -11,7 +11,8 @@ var hand := Transform3D.IDENTITY
 var fingers := {}  # bone -> rotation
 
 
-## The skeleton must be showing the fire clip at CLIP_TIME; `weapon` is the
+## The skeleton must be showing an open hand, for the right one the fire clip at
+## CLIP_TIME; `weapon` is the
 ## weapon pivot in skeleton space. The hand is turned so that its fingers point
 ## along `facing`[0] and the index finger's side faces `facing`[1] (weapon
 ## space), and moved so that `grip`, a point on the held thing, is at its thumb tip

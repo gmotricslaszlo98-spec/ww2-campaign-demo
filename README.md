@@ -30,7 +30,7 @@ Poly Haven assets are CC0 (`assets/polyhaven/CREDITS.md`). Sketchfab models are 
 - `scripts/targets/`: soldiers and practice boards.
 
 ## Hands on the weapons
-The first-person arms come from two animated rigs, one for rifles and one for submachine guns (`scripts/player/view_model.gd`). Reloads are our own: `clip_reload.gd` (rifles, also working the bolt after a shot) and `magazine_reload.gd` (submachine guns) lead one hand along a smooth path (`hand_path.gd`), and `led_hand.gd` fits its fingers to what it holds. Each gun is mounted with its trigger at the animator's trigger finger, `weapon_hold_modifier.gd` places both hands from the gun's `hold` entry in the stats, and `hand_contact_modifier.gd` opens the fingers so they rest on the surface, using a solid 5 mm grid of the weapon in `assets/volumes/`. After changing a weapon model, re-bake:
+The first-person arms come from two animated rigs, one for rifles and one for submachine guns (`scripts/player/view_model.gd`). Reloads are our own: `clip_reload.gd` (rifles, also working the bolt after a shot) and `magazine_reload.gd` (submachine guns, with the MP 40's cocking handle when it ran empty) lead one hand along a smooth path (`hand_path.gd`), and `led_hand.gd` fits its fingers to what it holds. Each gun is mounted with its trigger at the animator's trigger finger, `weapon_hold_modifier.gd` places both hands from the gun's `hold` entry in the stats, and `hand_contact_modifier.gd` opens the fingers so they rest on the surface, using a solid 5 mm grid of the weapon in `assets/volumes/`. After changing a weapon model, re-bake:
 
     godot --headless -s res://tools/dump_weapon_triangles.gd
     python3 tools/bake_weapon_volumes.py

@@ -36,6 +36,8 @@ var right_led_weight := 0.0
 ## The same for elbow and shoulder, which take longer to get there.
 var left_arm_weight := 0.0
 var right_arm_weight := 0.0
+## 1 while the left hand works a cocking handle, which needs the arm lower.
+var left_cocking := 0.0
 var right_fingers := {}
 ## The right hand keeps its grip whatever the clip does with it: the bones of
 ## that arm to hold still (bone -> weapon space, shoulder first) and its fingers.
@@ -50,6 +52,7 @@ const AIM_SHOULDER_LEFT := Vector3(-0.08, -0.24, 0.0)
 const AIM_SHOULDER_RIGHT := Vector3(0.10, -0.32, 0.04)
 ## And while that hand is led.
 const LED_SHOULDER_LEFT := Vector3(-0.03, -0.13, 0.04)
+const COCKING_SHOULDER := Vector3(0.02, -0.22, 0.02)  # on top of that
 const LED_SHOULDER_RIGHT := Vector3(0.10, -0.13, 0.08)
 const LED_AIM_DROP := Vector3(0.0, -0.19, 0.0)  # lower still while aiming
 ## Palm skin to the middle of the hand (metres).
@@ -71,7 +74,7 @@ func _process_modification() -> void:
 	_bend_fingers(sk, right_fingers, right_led_weight)
 	right_hold = grip * (1.0 - right_led_weight)
 	_place(sk, weapon, left, weapon * left_held().interpolate_with(left_led, left_led_weight), \
-			AIM_SHOULDER_LEFT * aim + LED_SHOULDER_LEFT * left_arm_weight, left_arm_weight)
+			AIM_SHOULDER_LEFT * aim + LED_SHOULDER_LEFT * left_arm_weight + COCKING_SHOULDER * left_cocking, left_arm_weight)
 	_bend_fingers(sk, left_fingers, left_led_weight)
 	left_hold = 1.0 - left_led_weight
 

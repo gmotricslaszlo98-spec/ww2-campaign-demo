@@ -116,6 +116,10 @@ const STATS := {
 		"breech": Vector3(0.02, 0.108, -0.36),
 		"flash": 0.7,
 		"magazine_parts": ["defaultMaterial"],
+		# It fires from an open bolt: back when ready, forward when empty, and
+		# then drawn back by the handle on the left.
+		"open_bolt": ["defaultMaterial2"], "open_bolt_travel": 0.12,
+		"cocking_handle": Vector3(-0.0235, 0.109, -0.2935),
 		"magazine_foot": Vector3(-0.001, -0.135, -0.361),
 	},
 }

@@ -77,6 +77,10 @@ const RIGS := {
 const HANDLE_HAND := [Vector3(-0.62, 0.05, -0.78), Vector3(0.1, 1.0, 0.1)]
 const HANDLE_TIPS := [Vector3(-0.004, 0.006, -0.017), Vector3(-0.004, -0.010, -0.017),
 	Vector3(0.002, -0.026, -0.012), Vector3(0.012, -0.040, -0.004), Vector3(-0.004, 0.004, 0.018)]
+## The same for the left hand on a submachine gun's cocking handle.
+const COCKING_HAND := [Vector3(0.38, 0.55, -0.74), Vector3(-0.1, 0.75, 0.6)]
+const COCKING_TIPS := [Vector3(0.000, 0.004, -0.017), Vector3(-0.002, -0.012, -0.017),
+	Vector3(-0.010, -0.028, -0.014), Vector3(-0.022, -0.042, -0.008), Vector3(-0.002, 0.004, 0.018)]
 const BOLT_TURN := 40.0  # degrees the rig's bolt, and so ours, turns to open
 
 const BOLT_CYCLE := 0.09  # seconds a self-loading bolt takes back and forth
@@ -118,7 +122,12 @@ var _cycling := false      # the bolt by hand, after a shot
 var _reload_at := 0.0     # seconds into a reload from the top
 var _reload_speed := 1.0
 var _magazine_reload: MagazineReload  # weapons with a box magazine
-var _magazine_reloading := false
+var _cocking_reload: MagazineReload   # the same for an empty gun to be cocked
+var _magazine_reloading: MagazineReload  # the one going on, if any
+var _waited := 0.0        # how long the clip has stood still for cocking
+var _open_bolt: Node3D    # of guns that fire from an open bolt
+var _open_bolt_travel := 0.0
+var _uncocked := false    # that bolt is forward: the gun ran empty
 var _pose_reference := Transform3D.IDENTITY
 var _reference_weight := 0.0
 
@@ -232,17 +241,20 @@ func _process(delta: float) -> void:
 		var now := _reload_at
 		if not _clip_reloading:
 			now = _anim.current_animation_position if _anim.current_animation != "" else INF
+			if _magazine_reloading == _cocking_reload and _cocking_reload:
+				now = _wait_for_cocking(now, delta)
 		while not _cues.is_empty() and now >= _cues[0][0]:
 			cue.emit(_cues.pop_front()[1])
 		if _cycling:
 			_clip_reload.step(minf(now, _clip_reload.length))  # the clip ends a little later
 		if _magazine_reloading:
-			_magazine_reload.step(now)
-			hold.left_led = _magazine_reload.hand
-			hold.left_fingers = _magazine_reload.fingers
-			hold.left_led_weight = _led_weight(now, MagazineReload.BACK, 0.12)
-			hold.left_arm_weight = _led_weight(now, MagazineReload.BACK, 0.40)
-			if now >= _rig["reload_end"]:
+			_magazine_reloading.step(now)
+			hold.left_led = _magazine_reloading.hand
+			hold.left_fingers = _magazine_reloading.fingers
+			hold.left_cocking = _magazine_reloading.cocking
+			hold.left_led_weight = _led_weight(now, _magazine_reloading.back, 0.12)
+			hold.left_arm_weight = _led_weight(now, _magazine_reloading.back, 0.40)
+			if now >= _rig["reload_end"] + _waited:
 				_finish_action()
 	else:
 		_reference_weight = move_toward(_reference_weight, 0.0, delta * 6.0)
@@ -259,11 +271,16 @@ func play_fire() -> void:
 	_reference_weight = 0.6  # keep the clip's kick from filling the view when aiming
 
 
-## Swaps the box magazine in `seconds`.
-func play_magazine_reload(seconds: float) -> void:
+## Swaps the box magazine in `seconds`. An `empty` gun that fires from an open
+## bolt is then cocked, which takes longer.
+func play_magazine_reload(seconds: float, empty: bool) -> void:
 	var clip: String = _anims["reload_magazine"]
 	_start(clip, float(_rig["reload_end"]) / seconds, _rig["magazine_cues"], 0.0)
-	_magazine_reloading = true
+	_magazine_reloading = _magazine_reload
+	if empty and _cocking_reload:
+		_magazine_reloading = _cocking_reload
+		_uncocked = true
+		_cues.append([MagazineReload.PULL[1] - 0.04, "bolt_open"])
 
 
 ## Opens the action (unless it is already locked open) and presses cartridges
@@ -285,6 +302,9 @@ func cycle_bolt(last_round: bool) -> void:
 	if _slide_travel > 0.0:
 		_cycle = BOLT_CYCLE
 		_locked_back = last_round
+	elif _open_bolt:
+		_cycle = BOLT_CYCLE
+		_uncocked = last_round
 
 
 ## Drops whatever clip is playing and goes back to holding the weapon.
@@ -337,6 +357,8 @@ func _start(clip: String, speed: float, cues: Array, blend: float) -> void:
 func _finish_action() -> void:
 	if not busy:
 		return
+	if _magazine_reloading:
+		_uncocked = false
 	for c in _cues:  # a slow frame may have skipped the last ones
 		cue.emit(c[1])
 	_cues = []
@@ -348,15 +370,30 @@ func _finish_action() -> void:
 
 
 func _end_reload() -> void:
-	_magazine_reloading = false
+	_magazine_reloading = null
+	_waited = 0.0
 	hold.left_led_weight = 0.0
 	hold.left_arm_weight = 0.0
+	hold.left_cocking = 0.0
 	if _magazine:
 		_magazine.transform = Transform3D.IDENTITY
 	_clip_reloading = false
 	_cycling = false
 	if _clip_reload:
 		_clip_reload.visible = false
+
+
+## Holds the reload clip still while the handle is drawn back. Returns the time
+## in the whole reload for the time `at` in the clip.
+func _wait_for_cocking(at: float, delta: float) -> float:
+	if at >= MagazineReload.OFF_MAGAZINE and _waited < MagazineReload.PULL_TIME:
+		if _anim.speed_scale > 0.0:
+			_reload_speed = _anim.speed_scale
+			_anim.speed_scale = 0.0
+		_waited = minf(_waited + delta * _reload_speed, MagazineReload.PULL_TIME)
+		if _waited >= MagazineReload.PULL_TIME:
+			_anim.speed_scale = _reload_speed
+	return at + _waited
 
 
 func _step_clip_reload(delta: float) -> void:
@@ -433,8 +470,15 @@ func _plan_magazine_reload(stats: Dictionary, f: Vector3, u: Vector3, r: Vector3
 	for bone in grip_fingers:
 		straight[bone] = _skel.get_bone_rest(bone).basis.get_rotation_quaternion()
 	var top: Vector3 = (stats["magazine_foot"] as Vector3) + Vector3(0, 0.15, 0)
-	_magazine_reload = MagazineReload.new(hold.left_held(), held_fingers, grip, grip_fingers,
-			HandPath.blend(grip_fingers, straight, 0.6), top)
+	var open := HandPath.blend(grip_fingers, straight, 0.6)
+	_magazine_reload = MagazineReload.new(hold.left_held(), held_fingers, grip, grip_fingers, open, top)
+	if stats.has("cocking_handle"):
+		for bone in open:
+			_skel.set_bone_pose_rotation(bone, open[bone])
+		var on_handle := LedHand.fit(_skel, hold.left, _skel.get_bone_global_pose(_weapon_bone) * _mount.transform,
+				COCKING_HAND, Vector3.ZERO, 0.5, COCKING_TIPS)
+		_cocking_reload = MagazineReload.new(hold.left_held(), held_fingers, grip, grip_fingers, open, top,
+				on_handle, stats["cocking_handle"], stats["open_bolt_travel"])
 	_anim.play(_anims["idle"])
 	_anim.seek(0.0, true)
 
@@ -469,7 +513,16 @@ func _move_parts(delta: float) -> void:
 			back = _clip_reload.bolt_back * float(_rig["bolt_travel"])
 		_bolt.transform = _bolt_pose(turn, back)
 	if _magazine and _magazine_reloading:
-		_magazine.transform = _magazine_reload.magazine
+		_magazine.transform = _magazine_reloading.magazine
+	if _open_bolt:
+		var back := 0.0 if _uncocked else 1.0
+		if _cycle > 0.0:  # forward with the shot, and back unless it was the last
+			_cycle = maxf(_cycle - delta, 0.0)
+			var share := 1.0 - _cycle / BOLT_CYCLE
+			back = maxf(1.0 - share * 3.0, 0.0 if _uncocked else share * 1.5 - 0.5)
+		elif _magazine_reloading and _uncocked:
+			back = _magazine_reloading.pulled
+		_open_bolt.position.z = back * _open_bolt_travel
 
 
 # --- moving parts of the weapon models -----------------------------------------
@@ -485,6 +538,9 @@ func _split_moving_parts(weapon: Node3D, stats: Dictionary) -> void:
 		_slide_travel = stats["slide_travel"]
 	if stats.has("magazine_parts"):
 		_magazine = _gather(weapon, stats["magazine_parts"])
+	if stats.has("open_bolt"):
+		_open_bolt = _gather(weapon, stats["open_bolt"])
+		_open_bolt_travel = stats["open_bolt_travel"]
 	if stats.has("bolt_handle"):
 		_anim.play(_anims["fire"])
 		_anim.seek(LedHand.CLIP_TIME, true)

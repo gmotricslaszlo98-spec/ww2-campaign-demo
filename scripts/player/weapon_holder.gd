@@ -42,6 +42,7 @@ const NUDGES := {
 	"mag_out": [Vector3(0.0, -0.22, 0.0), Vector3(-26.0, 8.0, 14.0)],
 	"mag_in": [Vector3(0.0, 0.34, 0.0), Vector3(40.0, -8.0, -18.0)],
 }
+const COCKING_POSE := [Vector3(0.03, -0.03, -0.12), Vector3(-4.0, -4.0, -8.0)]
 const CLIP_RELOAD_POSE := [Vector3(-0.08, -0.01, -0.12), Vector3(9.0, 7.0, 14.0)]
 
 var current := -1
@@ -155,7 +156,7 @@ func reload() -> void:
 	if stats["reload"] == "clip":
 		_view().play_clip_reload(stats["reload_time"])
 	else:
-		_view().play_magazine_reload(stats["reload_time"])
+		_view().play_magazine_reload(stats["reload_time"], a.x == 0)
 
 
 func is_aiming() -> bool:
@@ -432,6 +433,8 @@ func _place_view(delta: float) -> void:
 	var opened := smoothstep(0.0, 1.0, _reload_pose) * (1.0 if state == State.RELOADING else 1.0 - eased)
 	move += CLIP_RELOAD_POSE[0] * opened
 	turn += CLIP_RELOAD_POSE[1] * opened
+	move += COCKING_POSE[0] * view.hold.left_cocking
+	turn += COCKING_POSE[1] * view.hold.left_cocking
 
 	var lowered := _lowered()
 	move += LOWERED_POSE[0] * lowered
