@@ -1,10 +1,20 @@
 extends CanvasLayer
-## Minimal HUD: current weapon, control hints, and the asset credits screen
-## (F1). The CC-BY licence of the Sketchfab models requires showing credits.
+## HUD: crosshair, hit marker, ammunition, control hints, and the asset
+## credits screen (F1). The CC-BY licence of the Sketchfab models requires showing credits.
 
-const CREDIT_FILES := ["res://assets/sketchfab/CREDITS.md", "res://assets/polyhaven/CREDITS.md"]
+const CREDIT_FILES := ["res://assets/sketchfab/CREDITS.md", "res://assets/polyhaven/CREDITS.md", "res://assets/audio/CREDITS.md"]
+
+const HINT_SECONDS := 25.0
 
 var _weapon: Label
+var _ammo: Label
+var _hint: Label
+var _notice: Label
+var _crosshair: Control
+var _holder: Node3D
+var _marker := 0.0
+var _marker_colour := Color.WHITE
+var _shown_for := 0.0
 var _credits: PanelContainer
 
 
@@ -12,11 +22,36 @@ func _ready() -> void:
 	_weapon = _label(Vector2(24, -64), 22)
 	_weapon.anchor_top = 1.0
 	_weapon.anchor_bottom = 1.0
-	var hint := _label(Vector2(24, -34), 14)
-	hint.anchor_top = 1.0
-	hint.anchor_bottom = 1.0
-	hint.text = "1-4 / wheel: switch weapon    R: reload    F1: credits    Esc: free mouse"
-	hint.modulate = Color(1, 1, 1, 0.7)
+	_hint = _label(Vector2(24, -34), 14)
+	_hint.anchor_top = 1.0
+	_hint.anchor_bottom = 1.0
+	_hint.text = "Left mouse: fire    Right mouse: aim (+Shift: steady)    R: reload    1-4 / wheel: weapons    Shift: sprint    F1: credits    Esc: free mouse"
+	_hint.modulate = Color(1, 1, 1, 0.7)
+
+	_ammo = _label(Vector2(-260, -76), 36)
+	_ammo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_ammo.offset_left = -260
+	_ammo.offset_right = -28
+	_ammo.offset_top = -76
+	_ammo.offset_bottom = -24
+	_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_notice = _label(Vector2.ZERO, 18)
+	_notice.set_anchors_preset(Control.PRESET_CENTER)
+	_notice.offset_left = -200
+	_notice.offset_right = 200
+	_notice.offset_top = 90
+	_notice.offset_bottom = 120
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var build := _label(Vector2(24, 16), 14)
+	build.text = "Build " + str(ProjectSettings.get_setting("application/config/version"))
+	build.modulate = Color(1, 1, 1, 0.55)
+
+	_crosshair = Control.new()
+	_crosshair.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.draw.connect(_draw_crosshair)
+	add_child(_crosshair)
 
 	_credits = PanelContainer.new()
 	_credits.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,11 +71,54 @@ func _ready() -> void:
 	_credits.visible = false
 	add_child(_credits)
 
-	var holder := get_parent().get_node_or_null("Head/Camera3D/WeaponHolder")
-	if holder:
-		holder.weapon_changed.connect(func(n: String) -> void: _weapon.text = n)
-		if holder.current >= 0:
-			_weapon.text = holder.WEAPONS[holder.current][0]
+	_holder = get_parent().get_node_or_null("Head/Camera3D/WeaponHolder")
+	if _holder:
+		_holder.weapon_changed.connect(func(n: String) -> void: _weapon.text = n)
+		_holder.ammo_changed.connect(_show_ammo)
+		_holder.hit_landed.connect(_show_hit)
+		if _holder.current >= 0:
+			_weapon.text = _holder.WEAPONS[_holder.current][0]
+			_show_ammo(_holder.stats["magazine"], _holder.stats["reserve"])
+
+
+func _process(delta: float) -> void:
+	_marker = move_toward(_marker, 0.0, delta * 4.0)
+	_shown_for += delta
+	_hint.modulate.a = 0.7 * clampf(HINT_SECONDS - _shown_for, 0.0, 1.0)
+	_notice.visible = _holder.state != _holder.State.RELOADING
+	_crosshair.queue_redraw()
+
+
+func _show_ammo(in_magazine: int, reserve: int) -> void:
+	_ammo.text = "%d / %d" % [in_magazine, reserve]
+	var low: bool = in_magazine <= int(_holder.stats["magazine"]) / 4
+	_ammo.modulate = Color(1.0, 0.55, 0.4) if low else Color.WHITE
+	_notice.text = "" if in_magazine > 0 else ("Press R to reload" if reserve > 0 else "Out of ammunition")
+
+
+func _show_hit(killed: bool, _headshot: bool) -> void:
+	_marker = 1.0
+	_marker_colour = Color(1.0, 0.25, 0.2) if killed else Color.WHITE
+
+
+## Four lines that open up with the gun's current spread; hidden when aiming.
+func _draw_crosshair() -> void:
+	if _holder == null:
+		return
+	var c := _crosshair.size / 2.0
+	var alpha: float = clampf(1.0 - _holder.aim * 2.5, 0.0, 1.0)
+	if _holder.state == _holder.State.RELOADING or _holder.get_parent().owner.is_sprinting:
+		alpha = 0.0
+	if alpha > 0.0:
+		var fov: float = _holder.get_parent().fov
+		var gap: float = c.y * tan(deg_to_rad(_holder.spread)) / tan(deg_to_rad(fov) / 2.0)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			_crosshair.draw_line(c + d * gap, c + d * (gap + 11.0), Color(0, 0, 0, 0.5 * alpha), 4.0)
+			_crosshair.draw_line(c + d * gap, c + d * (gap + 10.0), Color(1, 1, 1, 0.9 * alpha), 2.0)
+	if _marker > 0.0:
+		var colour := Color(_marker_colour, minf(_marker * 1.6, 1.0))
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			_crosshair.draw_line(c + d * 7.0, c + d * 15.0, colour, 2.5)
 
 
 func _unhandled_input(event: InputEvent) -> void:
